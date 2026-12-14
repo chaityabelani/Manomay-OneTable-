@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { searchFoodCourt } from "@/app/actions/search";
 import { DietMark } from "@/components/DietMark";
+import { FoodThumbnail } from "@/components/FoodThumbnail";
 import { ThumbDock } from "@/components/ThumbDock";
 import { useCartStore } from "@/store/useCartStore";
 import type {
@@ -326,14 +327,17 @@ export function MenuBroadsheetClient({
                       </span>
                     </div>
 
-                    <div className="mt-2.5 flex items-start gap-2.5">
-                      <div className="pt-1">
-                        <DietMark isVeg={product.isVeg} />
-                      </div>
-                      <div>
-                        <h3 className="font-serif text-xl font-bold leading-snug text-[#1E1B18]">
-                          {product.name}
-                        </h3>
+                    <div className="mt-2.5 flex items-start gap-3">
+                      <FoodThumbnail productId={product.id} alt={product.name} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start gap-2">
+                          <div className="pt-1">
+                            <DietMark isVeg={product.isVeg} />
+                          </div>
+                          <h3 className="font-serif text-xl font-bold leading-snug text-[#1E1B18]">
+                            {product.name}
+                          </h3>
+                        </div>
                         <p className="mt-1.5 text-xs text-[#6B645C] leading-relaxed">
                           {product.description}
                         </p>

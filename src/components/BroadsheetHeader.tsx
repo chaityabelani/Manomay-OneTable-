@@ -73,9 +73,14 @@ export function BroadsheetHeader() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <div className="flex items-center justify-between py-3 gap-3">
           <div className="flex items-center gap-3">
-            <Link
-              href={isAuthenticated ? "/home" : "/"}
-              className="group flex items-baseline gap-2.5"
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              aria-label="Manomay — scroll to top"
+              className="group flex items-baseline gap-2.5 text-left bg-transparent border-0 p-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1E1B18] rounded-[4px]"
             >
               <span className="font-serif text-2xl font-bold tracking-tight text-[#1E1B18]">
                 Manomay
@@ -83,7 +88,7 @@ export function BroadsheetHeader() {
               <span className="mono-num hidden lg:inline text-[11px] uppercase tracking-widest text-[#6B645C]">
                 One Table, Every Kitchen
               </span>
-            </Link>
+            </button>
 
             {mounted && isAuthenticated && role === "customer" && (
               <span

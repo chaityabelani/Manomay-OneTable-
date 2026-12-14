@@ -1,8 +1,8 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowUpRight, QrCode, ScanLine, Tv, Utensils } from "lucide-react";
+import { QrCode, ScanLine, Tv, Utensils } from "lucide-react";
 import { BroadsheetHeader } from "@/components/BroadsheetHeader";
-import { DietMark } from "@/components/DietMark";
+import { LiveTicketWidget } from "@/components/LiveTicketWidget";
 import { TableNumberInput } from "@/components/TableNumberInput";
 import { ThumbDock } from "@/components/ThumbDock";
 import { DEFAULT_PARK_ID } from "@/lib/seed";
@@ -109,70 +109,7 @@ export default function BroadsheetHomePage() {
             </div>
           </div>
 
-          <div className="lg:col-span-5 border-t lg:border-t-0 lg:border-l border-[#1C1917] bg-[#F6F3EC] p-6 sm:p-8 flex flex-col justify-between">
-            <div className="border border-[#1C1917] bg-[#FCFBF7] rounded-[4px] p-5">
-              <div className="flex items-center justify-between border-b border-[#1C1917] pb-3">
-                <span className="mono-num text-xs font-semibold uppercase tracking-widest">
-                  SYSTEM TICKET MODEL
-                </span>
-                <span className="mono-num text-xs font-semibold bg-[#1C1917] text-[#FCFBF7] px-2 py-0.5 rounded-[4px]">
-                  TBL-08
-                </span>
-              </div>
-
-              <div className="py-4">
-                <div className="flex items-center justify-between text-[11px] mono-num uppercase tracking-wider text-[#6B645C]">
-                  <span>STALL 03 · SHARMA PAV BHAJI</span>
-                  <span className="text-[#2D5A43] font-semibold">READY · EST 09M</span>
-                </div>
-                <div className="mt-2 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <DietMark isVeg={true} />
-                    <span className="font-serif text-base font-semibold">
-                      Butter Pav Bhaji ×1
-                    </span>
-                  </div>
-                  <span className="mono-num text-sm font-semibold">₹140</span>
-                </div>
-              </div>
-
-              <div className="ticket-tear py-4">
-                <div className="flex items-center justify-between text-[11px] mono-num uppercase tracking-wider text-[#6B645C]">
-                  <span>STALL 07 · NIZAM KEBAB HOUSE</span>
-                  <span className="text-[#C98A1C] font-semibold">FIRING · EST 12M</span>
-                </div>
-                <div className="mt-2 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <DietMark isVeg={false} />
-                    <span className="font-serif text-base font-semibold">
-                      Chicken Tikka Roll ×1
-                    </span>
-                  </div>
-                  <span className="mono-num text-sm font-semibold">₹190</span>
-                </div>
-              </div>
-
-              <div className="border-t border-[#1C1917] pt-3 flex items-center justify-between">
-                <span className="mono-num text-xs font-semibold uppercase tracking-wider">
-                  1 CHECKOUT → 2 VENDOR ORDERS
-                </span>
-                <span className="mono-num text-lg font-bold text-[#C84B31]">
-                  ₹330
-                </span>
-              </div>
-            </div>
-
-            <div className="mt-5 flex items-center justify-between text-xs text-[#6B645C]">
-              <span className="mono-num">PARENT ORDERGROUP · #MNM-409</span>
-              <Link
-                href="/confirmation?groupId=grp-mnm-409"
-                className="mono-num inline-flex items-center gap-1 font-semibold text-[#1C1917] hover:text-[#C84B31]"
-              >
-                <span>INSPECT LIVE RECEIPT</span>
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-          </div>
+          <LiveTicketWidget />
         </section>
       </main>
       <ThumbDock />

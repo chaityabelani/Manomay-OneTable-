@@ -1,14 +1,16 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Clock, Flame, RefreshCw, Utensils } from "lucide-react";
 import { BroadsheetHeader } from "@/components/BroadsheetHeader";
 import { DietMark } from "@/components/DietMark";
+import { FoodThumbnail } from "@/components/FoodThumbnail";
 import { ThumbDock } from "@/components/ThumbDock";
+import { STATUS_DISPLAY, useLiveTickets } from "@/hooks/useLiveTickets";
 import { useCartStore } from "@/store/useCartStore";
-import type { OrderDTO, OrderGroupDTO } from "@/types/manomay";
+import type { OrderDTO } from "@/types/manomay";
 
 function ConfirmationContent() {
   const searchParams = useSearchParams();
@@ -18,44 +20,16 @@ function ConfirmationContent() {
   const queryGroupId = searchParams.get("groupId");
   const queryTable = searchParams.get("table");
 
-  const [group, setGroup] = useState<OrderGroupDTO | null>(null);
-  const [tableOrders, setTableOrders] = useState<OrderDTO[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  const fetchStatus = async () => {
-    setLoading(true);
-    try {
-      const targetGroup = queryGroupId || lastGroupId;
-      if (targetGroup && !queryTable) {
-        const res = await fetch(
-          `/api/orders?groupId=${encodeURIComponent(targetGroup)}`
-        );
-        if (res.ok) {
-          const data = await res.json();
-          setGroup(data.group);
-          setTableOrders(data.group?.orders ?? []);
-          setLoading(false);
-          return;
-        }
-      }
-
-      const tbl = queryTable || storeTable || "TBL-08";
-      const res = await fetch(`/api/orders?table=${encodeURIComponent(tbl)}`);
-      if (res.ok) {
-        const data = await res.json();
-        setTableOrders(data.orders ?? []);
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchStatus();
-    const timer = setInterval(fetchStatus, 8000);
-    return () => clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queryGroupId, queryTable, lastGroupId]);
+  const {
+    group,
+    orders: tableOrders,
+    loading,
+    connectionMode,
+    refresh,
+  } = useLiveTickets({
+    groupId: queryGroupId || lastGroupId,
+    tableNumber: queryTable || (!queryGroupId && !lastGroupId ? storeTable : null),
+  });
 
   const statusBadge = (status: OrderDTO["status"]) => {
     switch (status) {
@@ -65,6 +39,8 @@ function ConfirmationContent() {
         return "border-[#C98A1C] bg-[#F6F3EC] text-[#C98A1C]";
       case "delivered":
         return "border-[#1C1917] bg-[#1C1917] text-[#FCFBF7]";
+      case "cancelled":
+        return "border-[#C84B31] bg-[#C84B31] text-[#FCFBF7]";
       default:
         return "border-[#C84B31] bg-[#F6F3EC] text-[#C84B31]";
     }
@@ -79,22 +55,26 @@ function ConfirmationContent() {
             <div className="flex items-center gap-2">
               <CheckCircle2 className="h-5 w-5 text-[#2D5A43]" />
               <span className="mono-num text-xs font-semibold uppercase tracking-widest text-[#2D5A43]">
-                UNIFIED ORDERGROUP DISPATCHED
+                {connectionMode === "live"
+                  ? "LIVE STREAM CONNECTED · REAL-TIME KOTS"
+                  : "AUTO-SYNC POLLING · REAL-TIME KOTS"}
               </span>
             </div>
             <h1 className="mt-2 font-serif text-3xl font-bold text-[#1C1917]">
-              {group ? `Receipt ${group.receiptCode}` : `Live Table Tickets · ${queryTable || storeTable}`}
+              {group
+                ? `Receipt ${group.receiptCode}`
+                : `Live Table Tickets · ${queryTable || storeTable}`}
             </h1>
             <p className="mt-1 text-xs text-[#44403C]">
-              Each stall received an autonomous Kitchen Order Ticket (KOT). Live alerts
-              trigger automatically when a counter marks READY.
+              Statuses update instantaneously as counters fire and finish your
+              dishes.
             </p>
           </div>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={fetchStatus}
+              onClick={refresh}
               className="mono-num inline-flex items-center gap-1.5 rounded-[4px] border border-[#1C1917] bg-[#F6F3EC] px-3 py-1.5 text-xs font-medium"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
@@ -105,7 +85,7 @@ function ConfirmationContent() {
               className="stamp-btn inline-flex items-center gap-1.5 bg-[#1C1917] text-[#FCFBF7] px-3.5 py-1.5 text-xs font-semibold"
             >
               <Utensils className="h-3.5 w-3.5" />
-              <span>OPEN VENDOR KDS</span>
+              <span>VENDOR KDS</span>
             </Link>
           </div>
         </div>
@@ -138,7 +118,7 @@ function ConfirmationContent() {
         )}
       </section>
 
-      {/* Split Child KOT Slips */}
+      {/* Split Child KOT Slips with Food Thumbnails */}
       <section className="space-y-4">
         <h2 className="mono-num text-xs font-semibold uppercase tracking-widest text-[#6B645C]">
           SPLIT PER-STALL KITCHEN TICKETS ({tableOrders.length})
@@ -178,7 +158,7 @@ function ConfirmationContent() {
                         ord.status
                       )}`}
                     >
-                      {ord.status}
+                      {STATUS_DISPLAY[ord.status]}
                     </span>
                   </div>
 
@@ -199,19 +179,26 @@ function ConfirmationContent() {
                     )}
                   </div>
 
-                  <ul className="mt-3 space-y-2">
+                  <ul className="mt-3 space-y-2.5">
                     {ord.items.map((item, idx) => (
                       <li
                         key={`${item.productId}-${idx}`}
-                        className="flex items-center justify-between text-xs"
+                        className="flex items-center justify-between gap-3 text-xs border-b border-dashed border-[#EAE4DA] pb-2 last:border-none"
                       >
-                        <div className="flex items-center gap-2">
-                          <DietMark isVeg={item.isVeg} size="sm" />
-                          <span className="font-medium text-[#1C1917]">
-                            {item.name} ×{item.quantity}
-                          </span>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <FoodThumbnail
+                            productId={item.productId}
+                            alt={item.name}
+                            size="sm"
+                          />
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <DietMark isVeg={item.isVeg} size="sm" />
+                            <span className="font-medium text-[#1C1917] truncate">
+                              {item.name} ×{item.quantity}
+                            </span>
+                          </div>
                         </div>
-                        <span className="mono-num font-semibold">
+                        <span className="mono-num font-semibold shrink-0">
                           ₹{item.price * item.quantity}
                         </span>
                       </li>

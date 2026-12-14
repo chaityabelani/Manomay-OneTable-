@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, ArrowRight, Minus, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { BroadsheetHeader } from "@/components/BroadsheetHeader";
 import { DietMark } from "@/components/DietMark";
+import { FoodThumbnail } from "@/components/FoodThumbnail";
 import { ThumbDock } from "@/components/ThumbDock";
 import { useCartStore } from "@/store/useCartStore";
 import type { SharedTabItem } from "@/types/manomay";
@@ -190,24 +191,27 @@ export default function CartPage() {
                         key={item.lineKey}
                         className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-[#EAE4DA] bg-[#FAF8F4] p-3.5"
                       >
-                        <div className="flex items-start gap-2.5 min-w-[180px] flex-1">
-                          <div className="pt-1">
-                            <DietMark isVeg={item.isVeg} />
-                          </div>
-                          <div>
-                            <div className="font-serif text-base font-semibold text-[#1E1B18]">
-                              {item.name}
+                        <div className="flex items-center gap-2.5 min-w-[180px] flex-1">
+                          <FoodThumbnail productId={item.productId} alt={item.name} size="sm" />
+                          <div className="flex items-start gap-2">
+                            <div className="pt-1">
+                              <DietMark isVeg={item.isVeg} />
                             </div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[#6B645C] mono-num">
-                              <span>₹{item.price}</span>
-                              <span>·</span>
-                              <span>{item.dinerName}</span>
-                              {item.modifierSummary && (
-                                <>
-                                  <span>·</span>
-                                  <span>{item.modifierSummary}</span>
-                                </>
-                              )}
+                            <div>
+                              <div className="font-serif text-base font-semibold text-[#1E1B18]">
+                                {item.name}
+                              </div>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[#6B645C] mono-num">
+                                <span>₹{item.price}</span>
+                                <span>·</span>
+                                <span>{item.dinerName}</span>
+                                {item.modifierSummary && (
+                                  <>
+                                    <span>·</span>
+                                    <span>{item.modifierSummary}</span>
+                                  </>
+                                )}
+                              </div>
                             </div>
                           </div>
                         </div>
