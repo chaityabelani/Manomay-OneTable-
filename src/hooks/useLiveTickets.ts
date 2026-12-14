@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   mergeWithLiveLedger,
-  recordOrderStatusChange,
   subscribeLiveSync,
 } from "@/lib/live-sync";
 import { useCartStore } from "@/store/useCartStore";
@@ -17,27 +16,23 @@ export const STATUS_DISPLAY: Record<OrderStatus, string> = {
   cancelled: "Cancelled",
 };
 
-const NEXT_STAGE: Partial<Record<OrderStatus, OrderStatus>> = {
-  placed: "preparing",
-  preparing: "ready",
-  ready: "delivered",
-};
-
 interface UseLiveTicketsOptions {
   groupId?: string | null;
   tableNumber?: string | null;
 }
 
+/**
+ * Real-time ticket synchronization hook:
+ * - Reads lastOrderGroup from store.getState() so EventSource never churns on store mutations
+ * - Combines SSE (/api/events/stream), BroadcastChannel cross-tab sync, and 5s background polling
+ */
 export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) {
-  const lastOrderGroup = useCartStore((s) => s.lastOrderGroup);
   const storeTable = useCartStore((s) => s.tableNumber);
-  const updateLocalOrderStatus = useCartStore((s) => s.updateLocalOrderStatus);
 
   const [group, setGroup] = useState<OrderGroupDTO | null>(null);
   const [orders, setOrders] = useState<OrderDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [connectionMode, setConnectionMode] = useState<"live" | "sync">("live");
-  const [usingLocalFallback, setUsingLocalFallback] = useState(false);
 
   const initialLoadedRef = useRef(false);
 
@@ -47,7 +42,9 @@ export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) 
     }
 
     try {
+      const { lastOrderGroup } = useCartStore.getState();
       const targetGroupId = groupId || (!tableNumber ? lastOrderGroup?.id : null);
+
       if (targetGroupId && !tableNumber) {
         const res = await fetch(
           `/api/orders?groupId=${encodeURIComponent(targetGroupId)}`
@@ -57,7 +54,6 @@ export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) 
           if (data.group) {
             setGroup(data.group);
             setOrders(mergeWithLiveLedger(data.group.orders ?? []));
-            setUsingLocalFallback(false);
             initialLoadedRef.current = true;
             setLoading(false);
             return;
@@ -68,11 +64,9 @@ export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) 
       const tbl = tableNumber || storeTable || "TBL-08";
       const res = await fetch(`/api/orders?table=${encodeURIComponent(tbl)}`);
       let serverOrders: OrderDTO[] = [];
-      let mode: string | undefined;
       if (res.ok) {
         const data = await res.json();
         serverOrders = data.orders ?? [];
-        mode = data.mode;
       }
 
       const merged = mergeWithLiveLedger(serverOrders, { tableNumber: tbl });
@@ -88,20 +82,20 @@ export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) 
       }
 
       setOrders(merged);
-      setUsingLocalFallback(mode === "demo-memory");
       initialLoadedRef.current = true;
     } finally {
       setLoading(false);
     }
-  }, [groupId, tableNumber, lastOrderGroup, storeTable]);
+  }, [groupId, tableNumber, storeTable]);
 
   useEffect(() => {
     let active = true;
     refresh();
 
     const effectiveTable = tableNumber || storeTable || "TBL-08";
-    const streamUrl = `/api/events/stream?table=${encodeURIComponent(effectiveTable)}`;
-    const es = new EventSource(streamUrl);
+    const es = new EventSource(
+      `/api/events/stream?table=${encodeURIComponent(effectiveTable)}`
+    );
 
     es.onopen = () => {
       if (active) setConnectionMode("live");
@@ -139,7 +133,6 @@ export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) 
       if (active) setConnectionMode("sync");
     };
 
-    // Instant cross-tab BroadcastChannel + localStorage sync
     const unsubSync = subscribeLiveSync((msg) => {
       if (!active) return;
       if (msg.type === "status_updated") {
@@ -156,7 +149,12 @@ export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) 
       }
     });
 
-    const syncTimer = setInterval(refresh, 4000);
+    // Only poll while tab is visible to avoid background network waste
+    const syncTimer = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        refresh();
+      }
+    }, 5000);
 
     const onVisible = () => {
       if (document.visibilityState === "visible") {
@@ -174,29 +172,11 @@ export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) 
     };
   }, [refresh, tableNumber, storeTable]);
 
-  const advanceDemoStage = (orderId: string) => {
-    const target = orders.find((o) => o.id === orderId);
-    if (!target) return;
-    const next = NEXT_STAGE[target.status];
-    if (!next) return;
-
-    const nowIso = new Date().toISOString();
-    setOrders((prev) =>
-      prev.map((o) =>
-        o.id === orderId ? { ...o, status: next, updatedAt: nowIso } : o
-      )
-    );
-    updateLocalOrderStatus(orderId, next);
-    recordOrderStatusChange(target, next);
-  };
-
   return {
     group,
     orders,
     loading,
     connectionMode,
-    usingLocalFallback,
     refresh,
-    advanceDemoStage,
   };
 }

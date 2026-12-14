@@ -29,7 +29,7 @@ export default function CheckoutPage() {
 
   const [mounted, setMounted] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [upiId, setUpiId] = useState("diner@okicici");
+  const [upiId, setUpiId] = useState("");
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
@@ -286,6 +286,7 @@ export default function CheckoutPage() {
                   type="text"
                   value={upiId}
                   onChange={(e) => setUpiId(e.target.value)}
+                  placeholder="Enter UPI ID (e.g. name@bank)"
                   aria-label="UPI handle"
                   className="min-h-[44px] mono-num w-full rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 text-xs focus:outline-none"
                 />

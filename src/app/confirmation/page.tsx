@@ -25,9 +25,7 @@ function ConfirmationContent() {
     orders: tableOrders,
     loading,
     connectionMode,
-    usingLocalFallback,
     refresh,
-    advanceDemoStage,
   } = useLiveTickets({
     groupId: queryGroupId || lastGroupId,
     tableNumber: queryTable || (!queryGroupId && !lastGroupId ? storeTable : null),
@@ -133,11 +131,6 @@ function ConfirmationContent() {
           <h2 className="mono-num text-xs font-semibold uppercase tracking-widest text-[#6B645C]">
             SPLIT PER-STALL KITCHEN TICKETS ({tableOrders.length})
           </h2>
-          {usingLocalFallback && (
-            <span className="mono-num text-[11px] text-[#C98A1C]">
-              DEMO LOCAL TICKET SYNC
-            </span>
-          )}
         </div>
 
         {tableOrders.length === 0 && !loading ? (
@@ -260,23 +253,9 @@ function ConfirmationContent() {
                     <span className="text-[#6B645C]">
                       {ord.receiptCode} · {ord.tableNumber}
                     </span>
-
-                    <div className="flex items-center gap-2">
-                      {usingLocalFallback &&
-                        ord.status !== "delivered" &&
-                        ord.status !== "cancelled" && (
-                          <button
-                            type="button"
-                            onClick={() => advanceDemoStage(ord.id)}
-                            className="rounded-[4px] border border-[#1C1917] bg-[#F6F3EC] px-2 py-1 text-[10px] font-semibold hover:bg-[#1C1917] hover:text-[#FCFBF7]"
-                          >
-                            SIMULATE NEXT →
-                          </button>
-                        )}
-                      <span className="font-bold text-[#1C1917]">
-                        ₹{ord.totalAmount}
-                      </span>
-                    </div>
+                    <span className="font-bold text-[#1C1917]">
+                      ₹{ord.totalAmount}
+                    </span>
                   </div>
                 </div>
               );

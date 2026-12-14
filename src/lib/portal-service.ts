@@ -77,10 +77,20 @@ export async function getUserProfile(userId = "usr-customer"): Promise<UserProfi
     }
   }
   const mem = getMemoryStore();
-  return (
-    mem.users.find((u) => u.id === userId) ??
-    mem.users[0]
-  );
+  const existing = mem.users.find((u) => u.id === userId);
+  if (existing) return existing;
+  return {
+    id: userId,
+    name: "Guest Account",
+    email: `${userId}@manomay.in`,
+    phone: "",
+    role: "customer",
+    savedAddress: "",
+    dietaryPreference: "all",
+    loyaltyPoints: 0,
+    isBanned: false,
+    createdAt: new Date().toISOString(),
+  };
 }
 
 export async function updateUserProfile(

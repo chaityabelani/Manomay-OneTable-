@@ -55,7 +55,7 @@ export default function BroadsheetHomePage() {
                     className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2D5A43] hover:underline mono-num"
                   >
                     <QrCode className="h-3.5 w-3.5" />
-                    <span>SIMULATE HMAC-SIGNED QR SCAN FOR TBL-08 →</span>
+                    <span>OPEN VERIFIED TABLE QR SESSION (TBL-08) →</span>
                   </Link>
                 </div>
               </div>

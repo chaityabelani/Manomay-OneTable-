@@ -22,59 +22,10 @@ export const ScannedDishSchema = z.object({
 export type ScannedDish = z.infer<typeof ScannedDishSchema>;
 
 export interface ScanMenuResult {
-  source: "gemini-2.5-flash" | "demo-simulator";
+  source: "gemini-2.5-flash";
   dishes: ScannedDish[];
+  error?: string;
 }
-
-const DEMO_SCANNED_MENU: ScannedDish[] = [
-  {
-    name: "Special Cheese Butter Pav Bhaji",
-    description: "Grated Amul cheddar over tawa bhaji with 2 toasted butter pav.",
-    category: "Tawa Mains",
-    price: 175,
-    isVeg: true,
-    estimatedPrepMinutes: 10,
-    spiceLevel: "medium",
-    isJainAvailable: true,
-    modifiers: [
-      { name: "Portion", options: ["Regular", "Extra Pav (+₹35)"] },
-      { name: "Dietary", options: ["Standard", "Jain (No Onion/Garlic)"] },
-    ],
-  },
-  {
-    name: "Khada Pav Bhaji (Chunky)",
-    description: "Coarse hand-mashed seasonal veggies finished with kashmiri chilli tadka.",
-    category: "Tawa Mains",
-    price: 150,
-    isVeg: true,
-    estimatedPrepMinutes: 9,
-    spiceLevel: "spicy",
-    isJainAvailable: false,
-    modifiers: [{ name: "Spice", options: ["Medium", "Extra Teekha"] }],
-  },
-  {
-    name: "Tawa Chicken Keema Pav",
-    description: "Slow-braised spiced chicken keema served with butter-toasted laadi pav.",
-    category: "Non-Veg Specials",
-    price: 210,
-    isVeg: false,
-    estimatedPrepMinutes: 13,
-    spiceLevel: "spicy",
-    isJainAvailable: false,
-    modifiers: [{ name: "Add-on", options: ["Plain", "Fried Egg (+₹25)"] }],
-  },
-  {
-    name: "Masala Chaas (Earthen Kulhad)",
-    description: "Chilled spiced buttermilk with roasted cumin and fresh coriander.",
-    category: "Coolers",
-    price: 55,
-    isVeg: true,
-    estimatedPrepMinutes: 2,
-    spiceLevel: "mild",
-    isJainAvailable: true,
-    modifiers: [],
-  },
-];
 
 /**
  * Calls Gemini 2.5 Flash to extract structured Indian food-court menu items
@@ -86,10 +37,18 @@ export async function scanMenuImage(params: {
   rawMenuText?: string;
 }): Promise<ScanMenuResult> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey || (!params.imageBase64 && !params.rawMenuText)) {
+  if (!apiKey) {
     return {
-      source: "demo-simulator",
-      dishes: DEMO_SCANNED_MENU,
+      source: "gemini-2.5-flash",
+      dishes: [],
+      error: "GEMINI_API_KEY is not configured.",
+    };
+  }
+  if (!params.imageBase64 && !params.rawMenuText) {
+    return {
+      source: "gemini-2.5-flash",
+      dishes: [],
+      error: "Upload a menu board photo or paste menu text first.",
     };
   }
 
@@ -159,10 +118,12 @@ Return ONLY valid JSON.`;
       dishes: validated.dishes,
     };
   } catch (err) {
-    console.error("[scanMenuImage] Falling back to demo parser:", err);
+    const msg = err instanceof Error ? err.message : "Gemini scan failed";
+    console.error("[scanMenuImage] Error:", msg);
     return {
-      source: "demo-simulator",
-      dishes: DEMO_SCANNED_MENU,
+      source: "gemini-2.5-flash",
+      dishes: [],
+      error: msg,
     };
   }
 }

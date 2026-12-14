@@ -15,13 +15,12 @@ interface EditableScannedDish extends ScannedDish {
 export default function VendorMenuScanPage() {
   const [shops, setShops] = useState<ShopDTO[]>([]);
   const [shopId, setShopId] = useState("stall-03");
-  const [rawMenuText, setRawMenuText] = useState(
-    "Special Cheese Butter Pav Bhaji - 175\nKhada Pav Bhaji - 150\nTawa Chicken Keema Pav - 210\nMasala Chaas Kulhad - 55"
-  );
+  const [rawMenuText, setRawMenuText] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [scanning, setScanning] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [scanSource, setScanSource] = useState<string | null>(null);
+  const [scanError, setScanError] = useState<string | null>(null);
   const [dishes, setDishes] = useState<EditableScannedDish[]>([]);
   const [publishedMsg, setPublishedMsg] = useState<string | null>(null);
 
@@ -37,6 +36,7 @@ export default function VendorMenuScanPage() {
   const handleScan = async () => {
     setScanning(true);
     setPublishedMsg(null);
+    setScanError(null);
     try {
       const formData = new FormData();
       if (selectedFile) formData.append("file", selectedFile);
@@ -49,6 +49,7 @@ export default function VendorMenuScanPage() {
       if (res.ok) {
         const data = await res.json();
         setScanSource(data.source);
+        if (data.error) setScanError(data.error);
         setDishes(
           (data.dishes ?? []).map((d: ScannedDish) => ({
             ...d,
@@ -161,6 +162,7 @@ export default function VendorMenuScanPage() {
                 rows={4}
                 value={rawMenuText}
                 onChange={(e) => setRawMenuText(e.target.value)}
+                placeholder="Paste menu items and prices (one per line)…"
                 className="w-full rounded-[4px] border border-[#1C1917] bg-[#F6F3EC] p-3 text-xs font-mono focus:outline-none"
               />
             </div>
@@ -182,6 +184,9 @@ export default function VendorMenuScanPage() {
               <span>{scanning ? "SCANNING WITH GEMINI…" : "EXTRACT STRUCTURED MENU"}</span>
             </button>
           </div>
+          {scanError && (
+            <p className="mt-3 text-xs font-semibold text-[#C84B31]">{scanError}</p>
+          )}
         </section>
 
         {/* Verify & Stamp Vendor Table */}

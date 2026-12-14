@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   BarChart3,
@@ -60,25 +60,23 @@ export default function VendorPortalPage() {
 
   // Add Product form
   const [newName, setNewName] = useState("");
-  const [newCategory, setNewCategory] = useState("Tawa Mains");
-  const [newPrice, setNewPrice] = useState("150");
-  const [newStock, setNewStock] = useState("40");
+  const [newCategory, setNewCategory] = useState("");
+  const [newPrice, setNewPrice] = useState("");
+  const [newStock, setNewStock] = useState("");
   const [newIsVeg, setNewIsVeg] = useState(true);
 
   // Bulk CSV text
-  const [bulkCsv, setBulkCsv] = useState(
-    "Masala Chai Kulhad,Hot Kettle,45,80,true\nPaneer Tikka Roll,Kathi Rolls,155,35,true"
-  );
+  const [bulkCsv, setBulkCsv] = useState("");
 
   // Coupon form
   const [cpnCode, setCpnCode] = useState("");
   const [cpnType, setCpnType] = useState<"percentage" | "fixed">("percentage");
-  const [cpnValue, setCpnValue] = useState("15");
-  const [cpnMinOrder, setCpnMinOrder] = useState("199");
+  const [cpnValue, setCpnValue] = useState("");
+  const [cpnMinOrder, setCpnMinOrder] = useState("");
 
   // Payout form
-  const [withdrawAmt, setWithdrawAmt] = useState("500");
-  const [withdrawDest, setWithdrawDest] = useState("stall.merchant@okicici");
+  const [withdrawAmt, setWithdrawAmt] = useState("");
+  const [withdrawDest, setWithdrawDest] = useState("");
 
   const effectiveShopId = selectedShopId === "all" ? "stall-03" : selectedShopId;
 
@@ -117,6 +115,21 @@ export default function VendorPortalPage() {
     }
   };
 
+  // Silent background order-only poll (avoids 4-request lag & spinner flicker)
+  const syncOrdersOnly = useCallback(async (shopFilter: string) => {
+    try {
+      const ordRes = await fetch(
+        `/api/orders?shopId=${encodeURIComponent(shopFilter)}`
+      );
+      if (ordRes.ok) {
+        const d = await ordRes.json();
+        setOrders(mergeWithLiveLedger(d.orders ?? [], { shopId: shopFilter }));
+      }
+    } catch {
+      // Retain current state on transient network glitch
+    }
+  }, []);
+
   useEffect(() => {
     loadData(selectedShopId);
     const es = new EventSource("/api/events/stream");
@@ -124,7 +137,7 @@ export default function VendorPortalPage() {
       try {
         const parsed = JSON.parse(ev.data);
         if (parsed.type === "order_updated") {
-          loadData(selectedShopId);
+          syncOrdersOnly(selectedShopId);
         }
       } catch {
         // Ignore keepalive
@@ -133,7 +146,11 @@ export default function VendorPortalPage() {
     const unsubSync = subscribeLiveSync(() => {
       setOrders((prev) => mergeWithLiveLedger(prev, { shopId: selectedShopId }));
     });
-    const poll = setInterval(() => loadData(selectedShopId), 4000);
+    const poll = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        syncOrdersOnly(selectedShopId);
+      }
+    }, 5000);
     return () => {
       es.close();
       unsubSync();
@@ -357,12 +374,12 @@ export default function VendorPortalPage() {
       .slice(0, 5);
 
     const dailySeries = [
-      { day: "Mon", rev: Math.round(gross * 0.45) + 420 },
-      { day: "Tue", rev: Math.round(gross * 0.6) + 510 },
-      { day: "Wed", rev: Math.round(gross * 0.52) + 390 },
-      { day: "Thu", rev: Math.round(gross * 0.78) + 640 },
-      { day: "Fri", rev: Math.round(gross * 0.92) + 890 },
-      { day: "Sat", rev: Math.round(gross * 1.15) + 1120 },
+      { day: "T-6", rev: 0 },
+      { day: "T-5", rev: 0 },
+      { day: "T-4", rev: 0 },
+      { day: "T-3", rev: 0 },
+      { day: "T-2", rev: 0 },
+      { day: "T-1", rev: 0 },
       { day: "Today", rev: gross },
     ];
 
@@ -735,6 +752,7 @@ export default function VendorPortalPage() {
                   rows={3}
                   value={bulkCsv}
                   onChange={(e) => setBulkCsv(e.target.value)}
+                  placeholder={"Dish Name,Category,150,40,true\nSecond Dish,Category,120,25,false"}
                   className="w-full mono-num text-xs rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] p-3"
                 />
                 <button
@@ -849,26 +867,32 @@ export default function VendorPortalPage() {
                 <p className="text-xs text-[#6B645C] mb-4">
                   Ranked by order revenue
                 </p>
-                <div className="space-y-3">
-                  {analytics.topSkus.map(([name, rev]) => {
-                    const max = analytics.topSkus[0]?.[1] || 1;
-                    const widthPct = Math.round((rev / max) * 100);
-                    return (
-                      <div key={name}>
-                        <div className="flex justify-between text-xs mb-1">
-                          <span className="font-medium">{name}</span>
-                          <span className="mono-num font-bold">₹{rev}</span>
+                {analytics.topSkus.length === 0 ? (
+                  <p className="text-xs text-[#6B645C]">
+                    No completed orders recorded yet.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {analytics.topSkus.map(([name, rev]) => {
+                      const max = analytics.topSkus[0]?.[1] || 1;
+                      const widthPct = Math.round((rev / max) * 100);
+                      return (
+                        <div key={name}>
+                          <div className="flex justify-between text-xs mb-1">
+                            <span className="font-medium">{name}</span>
+                            <span className="mono-num font-bold">₹{rev}</span>
+                          </div>
+                          <div className="h-2.5 w-full rounded-[2px] bg-[#FAF8F4] border border-[#EAE4DA]">
+                            <div
+                              className="h-full bg-[#2D5A43]"
+                              style={{ width: `${widthPct}%` }}
+                            />
+                          </div>
                         </div>
-                        <div className="h-2.5 w-full rounded-[2px] bg-[#FAF8F4] border border-[#EAE4DA]">
-                          <div
-                            className="h-full bg-[#2D5A43]"
-                            style={{ width: `${widthPct}%` }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </section>
           )}

@@ -1,6 +1,14 @@
 "use client";
 
-import React, { useEffect, useMemo, useState, useTransition } from "react";
+import React, {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import Link from "next/link";
 import {
   Clock,
@@ -48,20 +56,120 @@ const CATEGORY_TABS = [
   { id: "tiffin", label: "Dosa & Lassi", hot: false },
 ];
 
+interface DishCardProps {
+  product: ProductDTO;
+  shop: ShopDTO;
+  qty: number;
+  lineKey?: string;
+  index: number;
+  onAdd: (product: ProductDTO, shop: ShopDTO) => void;
+  onDecrease: (lineKey: string) => void;
+}
+
+const DishCard = memo(function DishCard({
+  product,
+  shop,
+  qty,
+  lineKey,
+  index,
+  onAdd,
+  onDecrease,
+}: DishCardProps) {
+  return (
+    <article
+      style={{ animationDelay: `${Math.min(index, 6) * 24}ms` }}
+      className="broadsheet-card anim-sizzle-in p-5 flex flex-col justify-between gap-4"
+    >
+      <div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="mono-num text-[11px] font-medium text-[#6B645C]">
+            {shop.stallNumber} · {shop.name}
+          </span>
+          <span className="mono-num inline-flex items-center gap-1 text-[11px] text-[#6B645C]">
+            <Clock className="h-3 w-3" />
+            {product.estimatedPrepMinutes + shop.rushMinutesOffset}m
+          </span>
+        </div>
+
+        <div className="mt-2.5 flex items-start gap-3">
+          <FoodThumbnail productId={product.id} alt={product.name} />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start gap-2">
+              <div className="pt-1">
+                <DietMark isVeg={product.isVeg} />
+              </div>
+              <h3 className="font-serif text-xl font-bold leading-snug text-[#1E1B18]">
+                {product.name}
+              </h3>
+            </div>
+            <p className="mt-1.5 text-xs text-[#6B645C] leading-relaxed">
+              {product.description}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="pt-3 ticket-tear flex items-center justify-between gap-3">
+        <div>
+          <span className="mono-num text-lg font-bold text-[#1E1B18]">
+            ₹{product.price}
+          </span>
+          {product.isJainAvailable && (
+            <span className="ml-2 mono-num text-[10px] text-[#2D5A43] font-medium">
+              Jain
+            </span>
+          )}
+        </div>
+
+        {qty === 0 ? (
+          <button
+            type="button"
+            onClick={() => onAdd(product, shop)}
+            aria-label={`Add ${product.name} to tray`}
+            className="min-h-[48px] min-w-[48px] stamp-btn bg-[#FFFFFF] hover:bg-[#C84B31] hover:text-[#FFFFFF] px-4 inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#1E1B18]"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Add</span>
+          </button>
+        ) : (
+          <div className="min-h-[48px] inline-flex items-center rounded-[4px] border border-[#1E1B18] bg-[#1E1B18] text-[#FAF8F4]">
+            <button
+              type="button"
+              onClick={() => lineKey && onDecrease(lineKey)}
+              aria-label={`Remove one ${product.name}`}
+              className="h-12 w-11 flex items-center justify-center hover:bg-[#2C2824]"
+            >
+              <Minus className="h-4 w-4" />
+            </button>
+            <span className="mono-num px-2 text-sm font-bold">{qty}</span>
+            <button
+              type="button"
+              onClick={() => onAdd(product, shop)}
+              aria-label={`Add one more ${product.name}`}
+              className="h-12 w-11 flex items-center justify-center hover:bg-[#2C2824]"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+      </div>
+    </article>
+  );
+});
+
 export function MenuBroadsheetClient({
   park,
   shops,
   initialProducts,
   initialSession,
 }: MenuBroadsheetClientProps) {
-  const {
-    items,
-    activeDinerName,
-    setTableContext,
-    setActiveDinerName,
-    addItem,
-    updateQuantity,
-  } = useCartStore();
+  // Granular Zustand selectors prevent unrelated re-renders
+  const items = useCartStore((s) => s.items);
+  const activeDinerName = useCartStore((s) => s.activeDinerName);
+  const setTableContext = useCartStore((s) => s.setTableContext);
+  const setActiveDinerName = useCartStore((s) => s.setActiveDinerName);
+  const addItem = useCartStore((s) => s.addItem);
+  const updateQuantity = useCartStore((s) => s.updateQuantity);
 
   const [mounted, setMounted] = useState(false);
   const [vegFilter, setVegFilter] = useState<"all" | "veg" | "non-veg">("all");
@@ -85,6 +193,9 @@ export function MenuBroadsheetClient({
   );
   const [syncToSharedTab, setSyncToSharedTab] = useState(false);
 
+  const searchSeqRef = useRef(0);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
     setMounted(true);
     setTableContext({
@@ -95,16 +206,35 @@ export function MenuBroadsheetClient({
     });
   }, [initialSession, setTableContext]);
 
-  const runSearch = (nextQuery: string, nextVeg: "all" | "veg" | "non-veg") => {
-    startTransition(async () => {
-      const res = await searchFoodCourt({
-        query: nextQuery,
-        vegFilter: nextVeg,
-        parkId: park.id,
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, []);
+
+  const runSearch = useCallback(
+    (nextQuery: string, nextVeg: "all" | "veg" | "non-veg") => {
+      const seq = ++searchSeqRef.current;
+      startTransition(async () => {
+        const res = await searchFoodCourt({
+          query: nextQuery,
+          vegFilter: nextVeg,
+          parkId: park.id,
+        });
+        if (seq !== searchSeqRef.current) return;
+        setFilteredItems(res);
+        setSizzleKey((k) => k + 1);
       });
-      setFilteredItems(res);
-      setSizzleKey((k) => k + 1);
-    });
+    },
+    [park.id]
+  );
+
+  const handleQueryChange = (nextVal: string) => {
+    setQuery(nextVal);
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      runSearch(nextVal, vegFilter);
+    }, 250);
   };
 
   const handleVegToggle = () => {
@@ -129,7 +259,6 @@ export function MenuBroadsheetClient({
     });
   }, [filteredItems, categoryTab]);
 
-  // Quick lookup for inline - 1 + steppers
   const qtyByProduct = useMemo(() => {
     const map = new Map<string, { qty: number; lineKey: string }>();
     if (!mounted) return map;
@@ -144,40 +273,50 @@ export function MenuBroadsheetClient({
     return map;
   }, [items, mounted]);
 
-  const handleAdd = async (product: ProductDTO, shop: ShopDTO) => {
-    addItem(product, shop, { dinerName: activeDinerName });
+  const handleAdd = useCallback(
+    async (product: ProductDTO, shop: ShopDTO) => {
+      addItem(product, shop, { dinerName: activeDinerName });
 
-    if (syncToSharedTab) {
-      try {
-        const res = await fetch("/api/table-tab", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            parkId: park.id,
-            tableNumber: initialSession.tableNumber,
-            item: {
-              productId: product.id,
-              shopId: shop.id,
-              shopName: shop.name,
-              stallNumber: shop.stallNumber,
-              name: product.name,
-              price: product.price,
-              quantity: 1,
-              isVeg: product.isVeg,
-              estimatedPrepMinutes: product.estimatedPrepMinutes,
-              dinerName: activeDinerName,
-            },
-          }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setTabItemsCount(data.session?.sharedTab?.length ?? tabItemsCount + 1);
+      if (syncToSharedTab) {
+        try {
+          const res = await fetch("/api/table-tab", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              parkId: park.id,
+              tableNumber: initialSession.tableNumber,
+              item: {
+                productId: product.id,
+                shopId: shop.id,
+                shopName: shop.name,
+                stallNumber: shop.stallNumber,
+                name: product.name,
+                price: product.price,
+                quantity: 1,
+                isVeg: product.isVeg,
+                estimatedPrepMinutes: product.estimatedPrepMinutes,
+                dinerName: activeDinerName,
+              },
+            }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            setTabItemsCount((prev) => data.session?.sharedTab?.length ?? prev + 1);
+          }
+        } catch {
+          // Local cart update already applied
         }
-      } catch {
-        // Local cart still succeeds
       }
-    }
-  };
+    },
+    [addItem, activeDinerName, syncToSharedTab, park.id, initialSession.tableNumber]
+  );
+
+  const handleDecrease = useCallback(
+    (lineKey: string) => {
+      updateQuantity(lineKey, -1);
+    },
+    [updateQuantity]
+  );
 
   return (
     <div className="space-y-8 pb-44">
@@ -220,7 +359,7 @@ export function MenuBroadsheetClient({
         </button>
       </section>
 
-      {/* Active Stalls Strip (Horizontal swipe on mobile, clean grid on desktop) */}
+      {/* Active Stalls Strip */}
       <section>
         <div className="flex items-center justify-between mb-3">
           <h2 className="mono-num text-[11px] font-semibold uppercase tracking-widest text-[#6B645C]">
@@ -272,7 +411,7 @@ export function MenuBroadsheetClient({
         </div>
       </section>
 
-      {/* Content-First Dish Gallery with Inline - 1 + Thumb Steppers */}
+      {/* Content-First Dish Gallery */}
       <section>
         <div className="flex items-center justify-between mb-4">
           <h2 className="mono-num text-[11px] font-semibold uppercase tracking-widest text-[#6B645C]">
@@ -308,98 +447,24 @@ export function MenuBroadsheetClient({
           >
             {visibleItems.map(({ product, shop }, idx) => {
               const entry = qtyByProduct.get(product.id);
-              const qty = entry?.qty ?? 0;
-
               return (
-                <article
+                <DishCard
                   key={product.id}
-                  style={{ animationDelay: `${Math.min(idx, 6) * 28}ms` }}
-                  className="broadsheet-card anim-sizzle-in p-5 flex flex-col justify-between gap-4"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="mono-num text-[11px] font-medium text-[#6B645C]">
-                        {shop.stallNumber} · {shop.name}
-                      </span>
-                      <span className="mono-num inline-flex items-center gap-1 text-[11px] text-[#6B645C]">
-                        <Clock className="h-3 w-3" />
-                        {product.estimatedPrepMinutes + shop.rushMinutesOffset}m
-                      </span>
-                    </div>
-
-                    <div className="mt-2.5 flex items-start gap-3">
-                      <FoodThumbnail productId={product.id} alt={product.name} />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start gap-2">
-                          <div className="pt-1">
-                            <DietMark isVeg={product.isVeg} />
-                          </div>
-                          <h3 className="font-serif text-xl font-bold leading-snug text-[#1E1B18]">
-                            {product.name}
-                          </h3>
-                        </div>
-                        <p className="mt-1.5 text-xs text-[#6B645C] leading-relaxed">
-                          {product.description}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Minimalist 3-point footer + 48px inline thumb stepper */}
-                  <div className="pt-3 ticket-tear flex items-center justify-between gap-3">
-                    <div>
-                      <span className="mono-num text-lg font-bold text-[#1E1B18]">
-                        ₹{product.price}
-                      </span>
-                      {product.isJainAvailable && (
-                        <span className="ml-2 mono-num text-[10px] text-[#2D5A43] font-medium">
-                          Jain
-                        </span>
-                      )}
-                    </div>
-
-                    {qty === 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => handleAdd(product, shop)}
-                        aria-label={`Add ${product.name} to tray`}
-                        className="min-h-[48px] min-w-[48px] stamp-btn bg-[#FFFFFF] hover:bg-[#C84B31] hover:text-[#FFFFFF] px-4 inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-[#1E1B18]"
-                      >
-                        <Plus className="h-4 w-4" />
-                        <span>Add</span>
-                      </button>
-                    ) : (
-                      <div className="min-h-[48px] inline-flex items-center rounded-[4px] border border-[#1E1B18] bg-[#1E1B18] text-[#FAF8F4]">
-                        <button
-                          type="button"
-                          onClick={() => entry && updateQuantity(entry.lineKey, -1)}
-                          aria-label={`Remove one ${product.name}`}
-                          className="h-12 w-11 flex items-center justify-center hover:bg-[#2C2824]"
-                        >
-                          <Minus className="h-4 w-4" />
-                        </button>
-                        <span className="mono-num px-2 text-sm font-bold">
-                          {qty}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleAdd(product, shop)}
-                          aria-label={`Add one more ${product.name}`}
-                          className="h-12 w-11 flex items-center justify-center hover:bg-[#2C2824]"
-                        >
-                          <Plus className="h-4 w-4" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </article>
+                  product={product}
+                  shop={shop}
+                  qty={entry?.qty ?? 0}
+                  lineKey={entry?.lineKey}
+                  index={idx}
+                  onAdd={handleAdd}
+                  onDecrease={handleDecrease}
+                />
               );
             })}
           </div>
         )}
       </section>
 
-      {/* Thumb-Zone Category & Dietary Rail (pinned directly above ThumbDock) */}
+      {/* Thumb-Zone Category & Dietary Rail */}
       <div className="fixed bottom-[64px] inset-x-0 z-30 border-t border-[#EAE4DA] bg-[#FAF8F4]/95 px-3 py-2 sm:px-6">
         <div className="mx-auto max-w-2xl flex items-center gap-2">
           <button
@@ -432,7 +497,6 @@ export function MenuBroadsheetClient({
                       : "border-[#EAE4DA] bg-[#FFFFFF] text-[#1E1B18]"
                   }`}
                 >
-                  {/* Rising Steam micro-interaction on active hot categories */}
                   {active && cat.hot && (
                     <span
                       aria-hidden="true"
@@ -453,7 +517,7 @@ export function MenuBroadsheetClient({
         </div>
       </div>
 
-      {/* Bottom 50% Thumb-Sheet: Intent Search */}
+      {/* Bottom 50% Thumb-Sheet: Debounced Intent Search */}
       {searchSheetOpen && (
         <div
           className="fixed inset-0 z-50 bg-[#1E1B18]/40 flex items-end justify-center"
@@ -483,10 +547,7 @@ export function MenuBroadsheetClient({
                 type="text"
                 autoFocus
                 value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  runSearch(e.target.value, vegFilter);
-                }}
+                onChange={(e) => handleQueryChange(e.target.value)}
                 placeholder='e.g. "spicy veg under ₹150" or "jain chaat"'
                 className="w-full bg-transparent text-sm text-[#1E1B18] placeholder:text-[#9C9488] focus:outline-none"
               />
@@ -516,7 +577,7 @@ export function MenuBroadsheetClient({
         </div>
       )}
 
-      {/* Bottom 45% Thumb-Sheet: Shared Table Tab Diner Tag */}
+      {/* Bottom 45% Thumb-Sheet: Shared Table Tab */}
       {tabSheetOpen && (
         <div
           className="fixed inset-0 z-50 bg-[#1E1B18]/40 flex items-end justify-center"
@@ -549,7 +610,7 @@ export function MenuBroadsheetClient({
               type="text"
               value={activeDinerName}
               onChange={(e) => setActiveDinerName(e.target.value)}
-              placeholder="Your name (e.g. Aarav)"
+              placeholder="Your name (e.g. Host)"
               className="min-h-[48px] w-full rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] px-3 text-sm font-medium focus:outline-none"
             />
 
@@ -579,7 +640,6 @@ export function MenuBroadsheetClient({
         </div>
       )}
 
-      {/* Natural Thumb-Zone Primary Dock */}
       <ThumbDock onSearchClick={() => setSearchSheetOpen(true)} />
     </div>
   );

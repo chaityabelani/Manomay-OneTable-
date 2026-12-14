@@ -101,7 +101,11 @@ export default function UserDashboardPage() {
         )
       );
     });
-    const poll = setInterval(() => loadDashboard(), 5000);
+    const poll = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadDashboard();
+      }
+    }, 5000);
     return () => {
       es.close();
       unsubSync();
@@ -199,7 +203,7 @@ export default function UserDashboardPage() {
               CONSUMER WORKSPACE
             </div>
             <div className="mt-1 font-serif text-xl font-bold">
-              {profile?.name || "Aarav Mehta"}
+              {profile?.name || "Account"}
             </div>
             <div className="text-xs text-[#6B645C]">{profile?.email}</div>
 

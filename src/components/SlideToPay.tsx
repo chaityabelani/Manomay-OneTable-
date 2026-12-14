@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ArrowRight, CheckCircle2 } from "lucide-react";
 
 interface SlideToPayProps {
@@ -11,8 +11,8 @@ interface SlideToPayProps {
 }
 
 /**
- * Ergonomic bottom-anchored Slide-to-Pay bar with accessible 1-tap fallback
- * for desktop/keyboard users.
+ * Ergonomic bottom-anchored Slide-to-Pay bar with responsive pixel travel
+ * and an accessible 1-tap fallback button.
  */
 export function SlideToPay({
   amount,
@@ -21,24 +21,45 @@ export function SlideToPay({
   onConfirm,
 }: SlideToPayProps) {
   const trackRef = useRef<HTMLDivElement>(null);
-  const [progress, setProgress] = useState(0); // 0 to 1
+  const [translateX, setTranslateX] = useState(0);
+  const [progress, setProgress] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
 
+  const handleSize = 48;
+
+  const getMaxTravel = () => {
+    if (!trackRef.current) return 220;
+    return Math.max(1, trackRef.current.clientWidth - handleSize - 8);
+  };
+
   const triggerConfirm = () => {
     if (disabled || confirmed) return;
+    const maxTravel = getMaxTravel();
     setConfirmed(true);
     setProgress(1);
+    setTranslateX(maxTravel);
     onConfirm();
   };
+
+  useEffect(() => {
+    if (!disabled && confirmed) {
+      setConfirmed(false);
+      setProgress(0);
+      setTranslateX(0);
+    }
+  }, [disabled, confirmed]);
 
   const handlePointerMove = (e: React.PointerEvent) => {
     if (!dragging || disabled || confirmed || !trackRef.current) return;
     const rect = trackRef.current.getBoundingClientRect();
-    const handleSize = 48;
     const maxTravel = Math.max(1, rect.width - handleSize - 8);
-    const offset = Math.min(maxTravel, Math.max(0, e.clientX - rect.left - handleSize / 2));
+    const offset = Math.min(
+      maxTravel,
+      Math.max(0, e.clientX - rect.left - handleSize / 2)
+    );
     const ratio = offset / maxTravel;
+    setTranslateX(offset);
     setProgress(ratio);
     if (ratio >= 0.88) {
       setDragging(false);
@@ -51,6 +72,7 @@ export function SlideToPay({
     setDragging(false);
     if (progress < 0.88) {
       setProgress(0);
+      setTranslateX(0);
     }
   };
 
@@ -66,13 +88,11 @@ export function SlideToPay({
           disabled ? "opacity-60 pointer-events-none" : ""
         }`}
       >
-        {/* Fill track */}
         <div
           className="absolute inset-y-0 left-0 bg-[#2D5A43] transition-[width] duration-75"
           style={{ width: `${Math.round(progress * 100)}%` }}
         />
 
-        {/* Slide Thumb Handle */}
         <button
           type="button"
           disabled={disabled}
@@ -82,9 +102,7 @@ export function SlideToPay({
             setDragging(true);
           }}
           aria-label={`Slide or press to pay ₹${amount}`}
-          style={{
-            transform: `translateX(${progress * 100 * 2.2}px)`,
-          }}
+          style={{ transform: `translateX(${translateX}px)` }}
           className="relative z-10 h-12 w-12 shrink-0 rounded-[4px] border border-[#1C1917] bg-[#C84B31] text-[#FFFFFF] flex items-center justify-center shadow-stamp-sm cursor-grab active:cursor-grabbing"
         >
           {confirmed ? (
@@ -94,7 +112,6 @@ export function SlideToPay({
           )}
         </button>
 
-        {/* Center Label */}
         <div className="relative z-0 flex-1 text-center px-3 pointer-events-none">
           <span className="mono-num text-xs font-semibold tracking-wider uppercase">
             {confirmed
@@ -104,7 +121,6 @@ export function SlideToPay({
         </div>
       </div>
 
-      {/* Zero-friction 1-tap accessibility / desktop button */}
       <button
         type="button"
         disabled={disabled || confirmed}

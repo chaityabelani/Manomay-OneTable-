@@ -13,12 +13,11 @@ interface SessionInfo {
   shopId?: string;
 }
 
-const ROLE_PRESETS: Record<
+const ROLE_CONFIG: Record<
   UserRole,
   {
     label: string;
-    email: string;
-    password: string;
+    placeholderEmail: string;
     defaultDest: string;
     description: string;
     badge: string;
@@ -27,8 +26,7 @@ const ROLE_PRESETS: Record<
 > = {
   customer: {
     label: "Consumer",
-    email: "aarav@manomay.in",
-    password: "diner1234",
+    placeholderEmail: "diner@company.com",
     defaultDest: "/menu?table=08",
     description: "Browse food park menus, order across stalls, track live KOTs, and manage your dashboard.",
     badge: "DINER + DASHBOARD",
@@ -36,8 +34,7 @@ const ROLE_PRESETS: Record<
   },
   vendor: {
     label: "Vendor",
-    email: "sharma.tawa@manomay.in",
-    password: "vendor1234",
+    placeholderEmail: "stall@company.com",
     defaultDest: "/vendor",
     description: "Manage stall KDS tickets, inventory, bulk CSV uploads, coupons, AI menu scan, and payouts.",
     badge: "MERCHANT PORTAL",
@@ -45,8 +42,7 @@ const ROLE_PRESETS: Record<
   },
   "super-admin": {
     label: "Admin",
-    email: "ops@manomay.in",
-    password: "admin1234",
+    placeholderEmail: "admin@company.com",
     defaultDest: "/admin",
     description: "Platform governance, vendor KYC verification, moderation, transaction logs, and DB backups.",
     badge: "SUPER-USER + MFA",
@@ -62,11 +58,11 @@ export function LoginView() {
   const nextPath = searchParams.get("next");
 
   const [selectedRole, setSelectedRole] = useState<UserRole>(
-    required && ROLE_PRESETS[required] ? required : "customer"
+    required && ROLE_CONFIG[required] ? required : "customer"
   );
-  const [email, setEmail] = useState(ROLE_PRESETS[selectedRole].email);
-  const [password, setPassword] = useState(ROLE_PRESETS[selectedRole].password);
-  const [mfaPin, setMfaPin] = useState("4091");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [mfaPin, setMfaPin] = useState("");
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -78,15 +74,14 @@ export function LoginView() {
       .catch(() => {});
   }, []);
 
-  const switchPreset = (role: UserRole) => {
+  const switchRole = (role: UserRole) => {
     setSelectedRole(role);
-    setEmail(ROLE_PRESETS[role].email);
-    setPassword(ROLE_PRESETS[role].password);
     setError(null);
   };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
     setSubmitting(true);
     try {
@@ -95,7 +90,7 @@ export function LoginView() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           role: selectedRole,
-          email,
+          email: email.trim(),
           password,
           shopId: selectedRole === "vendor" ? "stall-03" : undefined,
         }),
@@ -106,7 +101,7 @@ export function LoginView() {
         return;
       }
 
-      const fallbackDest = ROLE_PRESETS[selectedRole].defaultDest;
+      const fallbackDest = ROLE_CONFIG[selectedRole].defaultDest;
       const dest =
         nextPath && (!required || required === selectedRole)
           ? nextPath
@@ -124,13 +119,13 @@ export function LoginView() {
     router.refresh();
   };
 
-  const activePreset = ROLE_PRESETS[selectedRole];
-  const ActiveIcon = activePreset.icon;
+  const activeConfig = ROLE_CONFIG[selectedRole];
+  const ActiveIcon = activeConfig.icon;
 
   return (
     <main className="mx-auto max-w-5xl px-4 sm:px-6 py-8 sm:py-12">
       <div className="grid grid-cols-1 lg:grid-cols-12 border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] overflow-hidden">
-        {/* Left 6 Columns: Brand Thesis & Active Session Status */}
+        {/* Left 6 Columns */}
         <div className="lg:col-span-6 p-7 sm:p-10 bg-[#FAF8F4] border-b lg:border-b-0 lg:border-r border-[#1E1B18] flex flex-col justify-between">
           <div>
             <div className="mono-num inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest border border-[#1E1B18] bg-[#FFFFFF] px-2.5 py-1 rounded-[4px]">
@@ -229,7 +224,7 @@ export function LoginView() {
           )}
         </div>
 
-        {/* Right 6 Columns: Credential Sign-In Form */}
+        {/* Right 6 Columns: Clean Credential Form */}
         <div className="lg:col-span-6 p-7 sm:p-10 space-y-6">
           <div>
             <span className="mono-num text-[11px] font-semibold uppercase tracking-widest text-[#6B645C]">
@@ -237,20 +232,20 @@ export function LoginView() {
             </span>
             <div className="mt-2.5 grid grid-cols-3 gap-2">
               {(["customer", "vendor", "super-admin"] as UserRole[]).map((role) => {
-                const preset = ROLE_PRESETS[role];
+                const cfg = ROLE_CONFIG[role];
                 const active = selectedRole === role;
                 return (
                   <button
                     key={role}
                     type="button"
-                    onClick={() => switchPreset(role)}
+                    onClick={() => switchRole(role)}
                     className={`min-h-[44px] rounded-[4px] border px-2.5 py-2 text-xs font-semibold transition-colors ${
                       active
                         ? "border-[#1E1B18] bg-[#1E1B18] text-[#FAF8F4]"
                         : "border-[#EAE4DA] bg-[#FAF8F4] text-[#1E1B18] hover:border-[#1E1B18]"
                     }`}
                   >
-                    {preset.label}
+                    {cfg.label}
                   </button>
                 );
               })}
@@ -261,10 +256,10 @@ export function LoginView() {
             <ActiveIcon className="h-4 w-4 text-[#C84B31] shrink-0 mt-0.5" />
             <div>
               <div className="mono-num text-[10px] font-semibold uppercase text-[#C84B31]">
-                {activePreset.badge}
+                {activeConfig.badge}
               </div>
               <p className="text-xs text-[#6B645C] mt-0.5">
-                {activePreset.description}
+                {activeConfig.description}
               </p>
             </div>
           </div>
@@ -279,6 +274,8 @@ export function LoginView() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                placeholder={activeConfig.placeholderEmail}
+                autoComplete="email"
                 className="min-h-[46px] w-full rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 text-sm focus:outline-none"
               />
             </div>
@@ -295,6 +292,8 @@ export function LoginView() {
                   minLength={4}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter password (min 4 characters)"
+                  autoComplete="current-password"
                   className="w-full bg-transparent text-sm focus:outline-none"
                 />
               </div>
@@ -310,6 +309,7 @@ export function LoginView() {
                   required
                   value={mfaPin}
                   onChange={(e) => setMfaPin(e.target.value)}
+                  placeholder="6-digit authenticator code"
                   className="min-h-[44px] mono-num w-full rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 text-xs focus:outline-none"
                 />
               </div>
@@ -327,16 +327,11 @@ export function LoginView() {
               <span>
                 {submitting
                   ? "Signing In…"
-                  : `Sign In as ${activePreset.label}`}
+                  : `Sign In as ${activeConfig.label}`}
               </span>
               <ArrowRight className="h-4 w-4" />
             </button>
           </form>
-
-          <p className="text-[11px] text-[#6B645C] mono-num">
-            Demo credentials are pre-filled for instant testing, or enter any
-            valid email and password (4+ chars).
-          </p>
         </div>
       </div>
     </main>
