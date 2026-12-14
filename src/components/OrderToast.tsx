@@ -13,11 +13,28 @@ interface OrderToastProps {
 export function OrderToast({ notification, onDismiss }: OrderToastProps) {
   const isReady = notification.status === "ready";
   const isPreparing = notification.status === "preparing";
+  const isPlaced = notification.status === "placed";
+
+  const badgeLabel = isReady
+    ? `READY FOR PICKUP · ${notification.kotCode}`
+    : isPlaced
+      ? `NEW ORDER RECEIVED · ${notification.kotCode}`
+      : `${notification.kotCode} · ${notification.status}`;
+
+  const actionHref = isPlaced
+    ? "/vendor"
+    : `/confirmation?table=${encodeURIComponent(notification.tableNumber)}`;
+  const actionLabel = isPlaced
+    ? "OPEN QUEUE →"
+    : isReady
+      ? "PICKUP TICKET →"
+      : "VIEW LIVE TICKET →";
 
   return (
     <div
       role="status"
-      className={`w-full max-w-sm rounded-[4px] border border-[#1C1917] bg-[#FCFBF7] p-3.5 shadow-stamp transition-all`}
+      aria-live="polite"
+      className="w-full max-w-sm rounded-[4px] border border-[#1C1917] bg-[#FCFBF7] p-3.5 shadow-stamp transition-all anim-sizzle-in"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -34,10 +51,10 @@ export function OrderToast({ notification, onDismiss }: OrderToastProps) {
                 ? "border-[#2D5A43] text-[#2D5A43] bg-[#F6F3EC]"
                 : isPreparing
                   ? "border-[#C98A1C] text-[#C98A1C] bg-[#F6F3EC]"
-                  : "border-[#1C1917] text-[#1C1917] bg-[#F6F3EC]"
+                  : "border-[#C84B31] text-[#C84B31] bg-[#F6F3EC]"
             }`}
           >
-            {notification.kotCode} · {notification.status}
+            {badgeLabel}
           </span>
         </div>
         <button
@@ -55,12 +72,17 @@ export function OrderToast({ notification, onDismiss }: OrderToastProps) {
       </p>
 
       <div className="mt-2.5 pt-2 ticket-tear flex items-center justify-between text-[11px]">
-        <span className="mono-num text-[#6B645C]">{notification.tableNumber}</span>
+        <span className="mono-num text-[#6B645C]">
+          {notification.tableNumber} · {notification.stallNumber}
+        </span>
         <Link
-          href={`/confirmation?table=${encodeURIComponent(notification.tableNumber)}`}
-          className="mono-num font-semibold text-[#C84B31] hover:underline"
+          href={actionHref}
+          onClick={() => onDismiss(notification.id)}
+          className={`mono-num font-semibold hover:underline ${
+            isReady ? "text-[#2D5A43]" : "text-[#C84B31]"
+          }`}
         >
-          VIEW LIVE TICKET →
+          {actionLabel}
         </Link>
       </div>
     </div>
