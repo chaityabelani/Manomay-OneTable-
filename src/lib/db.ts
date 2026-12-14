@@ -16,12 +16,24 @@ const cached: MongooseCache = global._mongooseCache ?? {
 };
 global._mongooseCache = cached;
 
+function resolveMongoUri(): string | null {
+  const mongoUri = process.env.MONGODB_URI?.trim();
+  if (mongoUri) return mongoUri;
+
+  const dbUrl = process.env.DATABASE_URL?.trim();
+  if (dbUrl && (dbUrl.startsWith("mongodb://") || dbUrl.startsWith("mongodb+srv://"))) {
+    return dbUrl;
+  }
+  return null;
+}
+
 export function isMongoConfigured(): boolean {
-  return Boolean(process.env.MONGODB_URI && process.env.MONGODB_URI.trim().length > 0);
+  return Boolean(resolveMongoUri());
 }
 
 export async function connectDB(): Promise<typeof mongoose | null> {
-  if (!isMongoConfigured()) {
+  const uri = resolveMongoUri();
+  if (!uri) {
     return null;
   }
 
@@ -30,7 +42,6 @@ export async function connectDB(): Promise<typeof mongoose | null> {
   }
 
   if (!cached.promise) {
-    const uri = process.env.MONGODB_URI!.trim();
     cached.promise = mongoose
       .connect(uri, {
         bufferCommands: false,

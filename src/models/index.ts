@@ -200,8 +200,10 @@ const NotificationSchema = new Schema(
   { timestamps: true }
 );
 
-function getModel<T>(name: string, schema: Schema): Model<T> {
-  return (mongoose.models[name] as Model<T>) || mongoose.model<T>(name, schema);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function getModel(name: string, schema: Schema): Model<any> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (mongoose.models[name] as Model<any>) || mongoose.model<any>(name, schema);
 }
 
 export const FoodParkModel = getModel("FoodPark", FoodParkSchema);
