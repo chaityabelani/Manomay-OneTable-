@@ -1,6 +1,6 @@
 # Manomay — One Table, Every Kitchen.
 
-Multi-vendor QR food-park ordering platform built from `MANOMAY_Blueprint.pdf`.
+Multi-vendor QR food-park ordering platform built from `MANOMAY_Blueprint.pdf` using Next.js 16 App Router, TypeScript, Tailwind CSS v3, Zustand, Gemini 2.5 Flash, and **Supabase PostgreSQL**.
 
 ## Key Implemented Capabilities
 - **Bazaar Broadsheet & KOT Design System**: Warm Limestone (`#F6F3EC`), Chalk Surface (`#FCFBF7`), Cast Iron Ink (`#1C1917`), Tandoor Terracotta (`#C84B31`), Cardamom Sage (`#2D5A43`), Turmeric Ochre (`#C98A1C`), Fraunces + IBM Plex Sans/Mono, hard-offset stamp physics, perforated ticket dividers, and FSSAI `DietMark` badges.
@@ -11,11 +11,8 @@ Multi-vendor QR food-park ordering platform built from `MANOMAY_Blueprint.pdf`.
 - **AI Menu Board Enricher ("Verify & Stamp")**: `/vendor/scan` calling Gemini 2.5 Flash (`/api/scan-menu`) with a human-in-the-loop verification table before publishing.
 - **TV Queue Token Board & Park Admin**: `/park/park-indiranagar-01/board` and `/admin` with signed QR generator.
 
-## Deploying to Vercel
-1. Push this repository to GitHub/GitLab/Bitbucket and import it in **Vercel**.
-2. Framework Preset is **Next.js** (Node.js 20.9+ / 22.x).
-3. Optional Environment Variables (the app also runs cleanly in zero-config Demo Park mode if unset):
-   - `MONGODB_URI` — MongoDB Atlas connection string for persistent `FoodPark`, `Shop`, `Product`, `OrderGroup`, `Order`, `TableSession`, and `Notification` collections.
-   - `GEMINI_API_KEY` — Google Gemini API key for live Gemini 2.5 Flash menu-board photo extraction.
-   - `TABLE_QR_SECRET` & `JWT_SECRET` — Strong random secrets for production QR/session signing.
-   - `RAZORPAY_WEBHOOK_SECRET` — Razorpay webhook signature verification on `/api/webhooks/razorpay`.
+## Deploying to Vercel + Supabase
+1. Push this repository to GitHub and import it into **Vercel**.
+2. Set **`DATABASE_URL`** to your Supabase PostgreSQL connection string (tables and initial food-park seed rows are auto-created on first request, or you can run `supabase/schema.sql` in the Supabase SQL Editor).
+3. Set **`GEMINI_API_KEY`** for live Gemini 2.5 Flash menu-board photo extraction.
+4. Optionally set **`TABLE_QR_SECRET`**, **`JWT_SECRET`**, and **`RAZORPAY_WEBHOOK_SECRET`**.

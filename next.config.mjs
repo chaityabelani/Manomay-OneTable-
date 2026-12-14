@@ -3,9 +3,9 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
-  serverExternalPackages: ["mongoose", "xlsx"],
+  serverExternalPackages: ["pg", "xlsx"],
   typescript: {
-    // Run typechecking separately in CI/IDE to prevent Next.js 16 Turbopack + tsc OOM on 8GB Vercel build containers
+    // Run typechecking separately in CI/IDE to keep 8GB Vercel build containers fast
     ignoreBuildErrors: true,
   },
 };
