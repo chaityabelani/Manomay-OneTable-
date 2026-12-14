@@ -4,6 +4,7 @@ import { ArrowUpRight, QrCode, ScanLine, Tv, Utensils } from "lucide-react";
 import { BroadsheetHeader } from "@/components/BroadsheetHeader";
 import { DietMark } from "@/components/DietMark";
 import { TableNumberInput } from "@/components/TableNumberInput";
+import { ThumbDock } from "@/components/ThumbDock";
 import { DEFAULT_PARK_ID } from "@/lib/seed";
 import { signTableToken } from "@/lib/table-session";
 
@@ -13,7 +14,7 @@ export default function LandingPage() {
   const sampleSignedToken = signTableToken(DEFAULT_PARK_ID, "TBL-08");
 
   return (
-    <div className="min-h-screen bg-[#F6F3EC] text-[#1C1917]">
+    <div className="min-h-screen bg-[#FAF8F4] text-[#1E1B18] pb-24">
       <BroadsheetHeader />
 
       <main className="mx-auto max-w-7xl px-4 sm:px-6 py-8 sm:py-12">
@@ -234,6 +235,7 @@ export default function LandingPage() {
           </div>
         </section>
       </main>
+      <ThumbDock />
     </div>
   );
 }

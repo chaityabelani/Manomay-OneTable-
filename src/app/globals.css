@@ -4,19 +4,71 @@
 
 @layer base {
   html {
-    background-color: #F6F3EC;
-    color: #1C1917;
+    background-color: #FAF8F4;
+    color: #1E1B18;
     -webkit-font-smoothing: antialiased;
   }
 
   body {
-    background-color: #F6F3EC;
-    color: #1C1917;
+    background-color: #FAF8F4;
+    color: #1E1B18;
     font-family: var(--font-plex-sans), system-ui, sans-serif;
   }
 
   .font-serif {
     font-variation-settings: "SOFT" 50, "WONK" 1;
+  }
+}
+
+@keyframes sizzleIn {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes steamWisp {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scaleX(0.9);
+  }
+  40% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px) scaleX(1.15);
+  }
+}
+
+@keyframes trayPlop {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(0.94);
+  }
+  65% {
+    transform: scale(1.04);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes simmerPulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.84);
   }
 }
 
@@ -39,10 +91,10 @@
   }
 
   .broadsheet-card {
-    background-color: #FCFBF7;
-    border: 1px solid #D6CFC2;
+    background-color: #FFFFFF;
+    border: 1px solid #EAE4DA;
     border-radius: 4px;
-    transition: border-color 120ms ease;
+    transition: border-color 140ms ease, transform 140ms ease;
   }
 
   .broadsheet-card:hover,
@@ -57,5 +109,42 @@
   .mono-num {
     font-family: var(--font-plex-mono), ui-monospace, monospace;
     font-variant-numeric: tabular-nums;
+  }
+
+  .anim-sizzle-in {
+    animation: sizzleIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .anim-steam-wisp {
+    animation: steamWisp 1.8s ease-out infinite;
+  }
+
+  .anim-tray-plop {
+    animation: trayPlop 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .anim-simmer-pulse {
+    animation: simmerPulse 2.4s ease-in-out infinite;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-sizzle-in,
+  .anim-steam-wisp,
+  .anim-tray-plop,
+  .anim-simmer-pulse {
+    animation: none !important;
+  }
+
+  .stamp-btn {
+    transition: none !important;
   }
 }

@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Clock, Flame, RefreshCw, Utensils } from "lucide-react";
 import { BroadsheetHeader } from "@/components/BroadsheetHeader";
 import { DietMark } from "@/components/DietMark";
+import { ThumbDock } from "@/components/ThumbDock";
 import { useCartStore } from "@/store/useCartStore";
 import type { OrderDTO, OrderGroupDTO } from "@/types/manomay";
 
@@ -183,7 +184,10 @@ function ConfirmationContent() {
 
                   {/* PrepSync & ETA */}
                   <div className="mt-3 flex items-center justify-between text-xs mono-num text-[#6B645C]">
-                    <span className="inline-flex items-center gap-1">
+                    <span className="inline-flex items-center gap-1.5">
+                      {(ord.status === "placed" || ord.status === "preparing") && (
+                        <span className="h-2 w-2 rounded-full bg-[#C84B31] anim-simmer-pulse" />
+                      )}
                       <Clock className="h-3.5 w-3.5" />
                       EST READY IN {ord.estimatedReadyMinutes}M
                     </span>
@@ -234,7 +238,7 @@ function ConfirmationContent() {
 
 export default function ConfirmationPage() {
   return (
-    <div className="min-h-screen bg-[#F6F3EC] text-[#1C1917]">
+    <div className="min-h-screen bg-[#FAF8F4] text-[#1E1B18] pb-24">
       <BroadsheetHeader />
       <Suspense
         fallback={
@@ -245,6 +249,7 @@ export default function ConfirmationPage() {
       >
         <ConfirmationContent />
       </Suspense>
+      <ThumbDock />
     </div>
   );
 }

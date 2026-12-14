@@ -40,7 +40,7 @@ export default function RootLayout({
       lang="en"
       className={`${fraunces.variable} ${ibmPlexSans.variable} ${ibmPlexMono.variable}`}
     >
-      <body className="min-h-screen bg-[#F6F3EC] text-[#1C1917] font-sans">
+      <body className="min-h-screen bg-[#FAF8F4] text-[#1E1B18] font-sans">
         <OrderNotificationProvider>{children}</OrderNotificationProvider>
       </body>
     </html>

@@ -26,22 +26,16 @@ export function BroadsheetHeader() {
   ];
 
   return (
-    <header className="border-b border-[#1C1917] bg-[#F6F3EC]">
+    <header className="border-b border-[#EAE4DA] bg-[#FAF8F4]">
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
-        {/* Top edition bar */}
-        <div className="flex items-center justify-between border-b border-[#D6CFC2] py-1.5 text-[11px] mono-num uppercase tracking-wider text-[#6B645C]">
-          <span>MANOMAY DIGITAL FOOD COURT · INDIRANAGAR</span>
-          <span className="hidden sm:inline">UNIFIED CART → SPLIT KITCHEN DISPATCH</span>
-        </div>
-
-        {/* Main nav row */}
-        <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-          <div className="flex items-center gap-4">
+        {/* Quiet observational header bar */}
+        <div className="flex items-center justify-between py-3 gap-3">
+          <div className="flex items-center gap-3">
             <Link href="/" className="group flex items-baseline gap-2.5">
-              <span className="font-serif text-2xl font-bold tracking-tight text-[#1C1917]">
+              <span className="font-serif text-2xl font-bold tracking-tight text-[#1E1B18]">
                 Manomay
               </span>
-              <span className="mono-num hidden md:inline text-[11px] uppercase tracking-widest text-[#6B645C]">
+              <span className="mono-num hidden lg:inline text-[11px] uppercase tracking-widest text-[#6B645C]">
                 One Table, Every Kitchen
               </span>
             </Link>
@@ -50,8 +44,8 @@ export function BroadsheetHeader() {
               <span
                 className={`mono-num inline-flex items-center gap-1 rounded-[4px] border px-2 py-0.5 text-xs font-medium ${
                   sessionVerified
-                    ? "border-[#2D5A43] bg-[#FCFBF7] text-[#2D5A43]"
-                    : "border-[#1C1917] bg-[#FCFBF7] text-[#1C1917]"
+                    ? "border-[#2D5A43] bg-[#FFFFFF] text-[#2D5A43]"
+                    : "border-[#1E1B18] bg-[#FFFFFF] text-[#1E1B18]"
                 }`}
               >
                 {sessionVerified && <ShieldCheck className="h-3.5 w-3.5" />}
@@ -60,7 +54,8 @@ export function BroadsheetHeader() {
             )}
           </div>
 
-          <nav className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          {/* Desktop-only nav links; mobile navigation lives in the bottom ThumbDock */}
+          <nav className="hidden md:flex items-center gap-2">
             {navLinks.map((link) => {
               const active = pathname.includes(link.match);
               return (
@@ -69,8 +64,8 @@ export function BroadsheetHeader() {
                   href={link.href}
                   className={`rounded-[4px] px-2.5 py-1.5 text-xs font-medium transition-colors border ${
                     active
-                      ? "border-[#1C1917] bg-[#1C1917] text-[#FCFBF7]"
-                      : "border-transparent text-[#1C1917] hover:border-[#D6CFC2] hover:bg-[#FCFBF7]"
+                      ? "border-[#1E1B18] bg-[#1E1B18] text-[#FAF8F4]"
+                      : "border-transparent text-[#1E1B18] hover:border-[#EAE4DA] hover:bg-[#FFFFFF]"
                   }`}
                 >
                   {link.label}
@@ -80,7 +75,7 @@ export function BroadsheetHeader() {
 
             <Link
               href="/cart"
-              className="stamp-btn ml-1 inline-flex items-center gap-2 bg-[#C84B31] px-3 py-1.5 text-xs font-medium text-[#FCFBF7]"
+              className="stamp-btn ml-1 inline-flex items-center gap-2 bg-[#C84B31] px-3 py-1.5 text-xs font-medium text-[#FFFFFF]"
             >
               <ShoppingBag className="h-3.5 w-3.5" />
               <span className="mono-num">
@@ -88,6 +83,16 @@ export function BroadsheetHeader() {
               </span>
             </Link>
           </nav>
+
+          {/* Compact Mobile KDS Switcher only when needed */}
+          <div className="flex md:hidden items-center gap-2">
+            <Link
+              href="/vendor"
+              className="mono-num text-[11px] font-medium text-[#6B645C] border border-[#EAE4DA] bg-[#FFFFFF] px-2.5 py-1 rounded-[4px]"
+            >
+              KDS
+            </Link>
+          </div>
         </div>
       </div>
     </header>

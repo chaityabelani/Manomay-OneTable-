@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
-import Link from "next/link";
-import { ArrowRight, Clock, Plus } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { Clock, Minus, Plus } from "lucide-react";
 import { DietMark } from "@/components/DietMark";
+import { ThumbDock } from "@/components/ThumbDock";
 import { useCartStore } from "@/store/useCartStore";
 import type { ProductDTO, ShopDTO } from "@/types/manomay";
 
@@ -13,14 +13,24 @@ interface ProductGridProps {
 }
 
 export function ProductGrid({ shop, products }: ProductGridProps) {
-  const { addItem, activeDinerName, getTotalItems, getSubtotal } = useCartStore();
+  const { items, addItem, updateQuantity, activeDinerName } = useCartStore();
   const [vegOnly, setVegOnly] = useState(false);
   const [selectedModifiers, setSelectedModifiers] = useState<Record<string, string>>({});
-  const [addedId, setAddedId] = useState<string | null>(null);
 
   const visible = products.filter((p) => (vegOnly ? p.isVeg : true));
-  const totalItems = getTotalItems();
-  const subtotal = getSubtotal();
+
+  const qtyByProduct = useMemo(() => {
+    const map = new Map<string, { qty: number; lineKey: string }>();
+    for (const item of items) {
+      const existing = map.get(item.productId);
+      if (existing) {
+        existing.qty += item.quantity;
+      } else {
+        map.set(item.productId, { qty: item.quantity, lineKey: item.lineKey });
+      }
+    }
+    return map;
+  }, [items]);
 
   const handleSelectOption = (productId: string, modName: string, option: string) => {
     setSelectedModifiers((prev) => ({
@@ -42,37 +52,39 @@ export function ProductGrid({ shop, products }: ProductGridProps) {
       modifierSummary: chosenMods,
       dinerName: activeDinerName,
     });
-    setAddedId(product.id);
-    setTimeout(() => setAddedId(null), 900);
   };
 
   return (
-    <div className="space-y-6 pb-24">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#D6CFC2] pb-3">
+    <div className="space-y-6 pb-28">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EAE4DA] pb-3">
         <div className="mono-num text-xs text-[#6B645C]">
-          SHOWING {visible.length} OF {products.length} ITEMS
+          SHOWING {visible.length} OF {products.length} PLATES
         </div>
         <button
           type="button"
           onClick={() => setVegOnly((v) => !v)}
-          className={`mono-num inline-flex items-center gap-1.5 rounded-[4px] border px-3 py-1.5 text-xs font-medium ${
+          className={`min-h-[44px] mono-num inline-flex items-center gap-1.5 rounded-[4px] border px-3.5 text-xs font-medium ${
             vegOnly
-              ? "border-[#2D5A43] bg-[#2D5A43] text-[#FCFBF7]"
-              : "border-[#1C1917] bg-[#FCFBF7] text-[#1C1917]"
+              ? "border-[#2D5A43] bg-[#2D5A43] text-[#FAF8F4]"
+              : "border-[#1E1B18] bg-[#FFFFFF] text-[#1E1B18]"
           }`}
         >
           <DietMark isVeg={true} size="sm" />
-          <span>VEG ONLY FILTER</span>
+          <span>VEG ONLY</span>
         </button>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {visible.map((product) => {
+        {visible.map((product, idx) => {
           const is86d = !product.isAvailable;
+          const entry = qtyByProduct.get(product.id);
+          const qty = entry?.qty ?? 0;
+
           return (
             <div
               key={product.id}
-              className={`broadsheet-card p-5 flex flex-col justify-between ${
+              style={{ animationDelay: `${Math.min(idx, 5) * 30}ms` }}
+              className={`broadsheet-card anim-sizzle-in p-5 flex flex-col justify-between ${
                 is86d ? "opacity-60" : ""
               }`}
             >
@@ -83,11 +95,7 @@ export function ProductGrid({ shop, products }: ProductGridProps) {
                   </span>
                   <span className="mono-num inline-flex items-center gap-1 text-[11px] text-[#6B645C]">
                     <Clock className="h-3 w-3" />
-                    EST{" "}
-                    {String(
-                      product.estimatedPrepMinutes + shop.rushMinutesOffset
-                    ).padStart(2, "0")}
-                    M
+                    {product.estimatedPrepMinutes + shop.rushMinutesOffset}m
                   </span>
                 </div>
 
@@ -96,18 +104,17 @@ export function ProductGrid({ shop, products }: ProductGridProps) {
                     <DietMark isVeg={product.isVeg} />
                   </div>
                   <div>
-                    <h3 className="font-serif text-xl font-bold text-[#1C1917]">
+                    <h3 className="font-serif text-xl font-bold text-[#1E1B18]">
                       {product.name}
                     </h3>
-                    <p className="mt-1 text-xs text-[#44403C] leading-relaxed">
+                    <p className="mt-1 text-xs text-[#6B645C] leading-relaxed">
                       {product.description}
                     </p>
                   </div>
                 </div>
 
-                {/* Modifiers */}
                 {product.modifiers && product.modifiers.length > 0 && !is86d && (
-                  <div className="mt-4 space-y-2 border-t border-[#D6CFC2] pt-3">
+                  <div className="mt-4 space-y-2 border-t border-[#EAE4DA] pt-3">
                     {product.modifiers.map((mod) => {
                       const activeOpt =
                         selectedModifiers[`${product.id}::${mod.name}`] ||
@@ -124,10 +131,10 @@ export function ProductGrid({ shop, products }: ProductGridProps) {
                               onClick={() =>
                                 handleSelectOption(product.id, mod.name, opt)
                               }
-                              className={`mono-num text-[11px] px-2 py-0.5 rounded-[4px] border ${
+                              className={`min-h-[36px] mono-num text-[11px] px-2.5 py-1 rounded-[4px] border ${
                                 activeOpt === opt
-                                  ? "border-[#1C1917] bg-[#1C1917] text-[#FCFBF7]"
-                                  : "border-[#D6CFC2] bg-[#F6F3EC] text-[#1C1917]"
+                                  ? "border-[#1E1B18] bg-[#1E1B18] text-[#FAF8F4]"
+                                  : "border-[#EAE4DA] bg-[#FAF8F4] text-[#1E1B18]"
                               }`}
                             >
                               {opt}
@@ -141,7 +148,7 @@ export function ProductGrid({ shop, products }: ProductGridProps) {
               </div>
 
               <div className="mt-4 pt-3 ticket-tear flex items-center justify-between">
-                <span className="mono-num text-lg font-bold text-[#1C1917]">
+                <span className="mono-num text-lg font-bold text-[#1E1B18]">
                   ₹{product.price}
                 </span>
 
@@ -149,21 +156,35 @@ export function ProductGrid({ shop, products }: ProductGridProps) {
                   <span className="mono-num text-xs font-semibold uppercase tracking-wider text-[#C84B31] border border-[#C84B31] px-2.5 py-1 rounded-[4px]">
                     86’D · SOLD OUT
                   </span>
-                ) : (
+                ) : qty === 0 ? (
                   <button
                     type="button"
                     onClick={() => handleAdd(product)}
-                    className={`stamp-btn inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold ${
-                      addedId === product.id
-                        ? "bg-[#2D5A43] text-[#FCFBF7]"
-                        : "bg-[#C84B31] text-[#FCFBF7]"
-                    }`}
+                    className="min-h-[48px] stamp-btn inline-flex items-center gap-1.5 bg-[#C84B31] text-[#FFFFFF] px-4 text-xs font-semibold"
                   >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>
-                      {addedId === product.id ? "ADDED TO TICKET" : "ADD TO TICKET"}
-                    </span>
+                    <Plus className="h-4 w-4" />
+                    <span>Add</span>
                   </button>
+                ) : (
+                  <div className="min-h-[48px] inline-flex items-center rounded-[4px] border border-[#1E1B18] bg-[#1E1B18] text-[#FAF8F4]">
+                    <button
+                      type="button"
+                      onClick={() => entry && updateQuantity(entry.lineKey, -1)}
+                      aria-label={`Decrease ${product.name}`}
+                      className="h-12 w-11 flex items-center justify-center hover:bg-[#2C2824]"
+                    >
+                      <Minus className="h-4 w-4" />
+                    </button>
+                    <span className="mono-num px-2 text-sm font-bold">{qty}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleAdd(product)}
+                      aria-label={`Increase ${product.name}`}
+                      className="h-12 w-11 flex items-center justify-center hover:bg-[#2C2824]"
+                    >
+                      <Plus className="h-4 w-4" />
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
@@ -171,22 +192,7 @@ export function ProductGrid({ shop, products }: ProductGridProps) {
         })}
       </div>
 
-      {totalItems > 0 && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-2rem)] max-w-xl">
-          <div className="border border-[#1C1917] bg-[#1C1917] text-[#FCFBF7] rounded-[4px] px-4 py-3 shadow-stamp flex items-center justify-between gap-4">
-            <div className="mono-num text-xs font-semibold">
-              {totalItems} ITEMS ON TABLE TICKET · ₹{subtotal}
-            </div>
-            <Link
-              href="/cart"
-              className="stamp-btn bg-[#C84B31] text-[#FCFBF7] px-3.5 py-1.5 text-xs font-semibold inline-flex items-center gap-1"
-            >
-              <span>REVIEW TICKET</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-        </div>
-      )}
+      <ThumbDock />
     </div>
   );
 }

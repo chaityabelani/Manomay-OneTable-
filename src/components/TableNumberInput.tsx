@@ -25,8 +25,8 @@ export function TableNumberInput({
   return (
     <form onSubmit={handleSubmit} className="space-y-3">
       <div className="flex flex-col sm:flex-row gap-2.5">
-        <div className="flex-1 flex items-center bg-[#FCFBF7] border border-[#1C1917] rounded-[4px] px-3 py-2.5 focus-within:ring-1 focus-within:ring-[#1C1917]">
-          <span className="mono-num text-xs font-semibold tracking-widest text-[#6B645C] pr-2.5 border-r border-[#D6CFC2]">
+        <div className="flex-1 min-h-[48px] flex items-center bg-[#FFFFFF] border border-[#1E1B18] rounded-[4px] px-3 py-2.5 focus-within:ring-1 focus-within:ring-[#1E1B18]">
+          <span className="mono-num text-xs font-semibold tracking-widest text-[#6B645C] pr-2.5 border-r border-[#EAE4DA]">
             TBL-
           </span>
           <input
@@ -36,12 +36,12 @@ export function TableNumberInput({
             placeholder="08"
             aria-label="Table number"
             maxLength={8}
-            className="mono-num w-full bg-transparent pl-2.5 text-base font-semibold text-[#1C1917] placeholder:text-[#9C9488] focus:outline-none"
+            className="mono-num w-full bg-transparent pl-2.5 text-base font-semibold text-[#1E1B18] placeholder:text-[#9C9488] focus:outline-none"
           />
         </div>
         <button
           type="submit"
-          className="stamp-btn inline-flex items-center justify-center gap-2 bg-[#C84B31] text-[#FCFBF7] px-5 py-2.5 text-sm font-medium tracking-wide"
+          className="min-h-[48px] stamp-btn inline-flex items-center justify-center gap-2 bg-[#C84B31] text-[#FFFFFF] px-5 py-2.5 text-sm font-medium tracking-wide"
         >
           <span>{compact ? "Bind Table" : "Open Table Menu"}</span>
           <ArrowRight className="h-4 w-4" />
