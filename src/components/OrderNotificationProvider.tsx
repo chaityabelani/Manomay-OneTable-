@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { OrderToast } from "@/components/OrderToast";
+import { subscribeLiveSync } from "@/lib/live-sync";
 import { useCartStore } from "@/store/useCartStore";
 import type { NotificationDTO } from "@/types/manomay";
 
@@ -55,8 +56,15 @@ export function OrderNotificationProvider({
       }
     };
 
+    const unsubSync = subscribeLiveSync((msg) => {
+      if (msg.type === "status_updated") {
+        enqueueToast(msg.notification);
+      }
+    });
+
     return () => {
       es.close();
+      unsubSync();
     };
   }, [tableNumber, pathname]);
 

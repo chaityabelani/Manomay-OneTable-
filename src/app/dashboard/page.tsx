@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { BroadsheetHeader } from "@/components/BroadsheetHeader";
 import { DietMark } from "@/components/DietMark";
+import { mergeWithLiveLedger, subscribeLiveSync } from "@/lib/live-sync";
 import { useCartStore } from "@/store/useCartStore";
 import type {
   OrderDTO,
@@ -64,7 +65,10 @@ export default function UserDashboardPage() {
       if (res.ok) {
         const data = await res.json();
         setProfile(data.profile);
-        setOrders(data.orders ?? []);
+        const mergedOrders = mergeWithLiveLedger(data.orders ?? []).filter((ord) =>
+          stVal === "all" ? true : ord.status === stVal
+        );
+        setOrders(mergedOrders);
         setWishlistProducts(data.wishlistProducts ?? []);
         setReviews(data.reviews ?? []);
         if (data.profile) {
@@ -90,7 +94,19 @@ export default function UserDashboardPage() {
         // Ignore keepalive
       }
     };
-    return () => es.close();
+    const unsubSync = subscribeLiveSync(() => {
+      setOrders((prev) =>
+        mergeWithLiveLedger(prev).filter((ord) =>
+          statusFilter === "all" ? true : ord.status === statusFilter
+        )
+      );
+    });
+    const poll = setInterval(() => loadDashboard(), 5000);
+    return () => {
+      es.close();
+      unsubSync();
+      clearInterval(poll);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

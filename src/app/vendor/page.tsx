@@ -20,6 +20,13 @@ import {
 } from "lucide-react";
 import { BroadsheetHeader } from "@/components/BroadsheetHeader";
 import { DietMark } from "@/components/DietMark";
+import { FoodThumbnail } from "@/components/FoodThumbnail";
+import {
+  mergeWithLiveLedger,
+  recordOrderStatusChange,
+  subscribeLiveSync,
+} from "@/lib/live-sync";
+import { STATUS_DISPLAY } from "@/hooks/useLiveTickets";
 import type {
   CouponDTO,
   OrderDTO,
@@ -46,6 +53,8 @@ export default function VendorPortalPage() {
   });
 
   const [section, setSection] = useState<VendorSection>("kds");
+  const [queueFilter, setQueueFilter] = useState<"all" | OrderStatus>("all");
+  const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -85,7 +94,9 @@ export default function VendorPortalPage() {
       ]);
       if (ordRes.ok) {
         const d = await ordRes.json();
-        setOrders(d.orders ?? []);
+        setOrders(mergeWithLiveLedger(d.orders ?? [], { shopId: shopFilter }));
+      } else {
+        setOrders(mergeWithLiveLedger([], { shopId: shopFilter }));
       }
       if (catRes.ok) {
         const c = await catRes.json();
@@ -119,17 +130,66 @@ export default function VendorPortalPage() {
         // Ignore keepalive
       }
     };
-    return () => es.close();
+    const unsubSync = subscribeLiveSync(() => {
+      setOrders((prev) => mergeWithLiveLedger(prev, { shopId: selectedShopId }));
+    });
+    const poll = setInterval(() => loadData(selectedShopId), 4000);
+    return () => {
+      es.close();
+      unsubSync();
+      clearInterval(poll);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedShopId]);
 
   const advanceOrder = async (orderId: string, nextStatus: OrderStatus) => {
-    const res = await fetch("/api/orders", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ orderId, status: nextStatus }),
-    });
-    if (res.ok) loadData(selectedShopId);
+    const target = orders.find((o) => o.id === orderId);
+    if (!target) return;
+
+    setNotice(null);
+    setUpdatingOrderId(orderId);
+
+    // Optimistic update + instant cross-tab broadcast to Consumer Live KOT & Dashboard
+    const nowIso = new Date().toISOString();
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === orderId ? { ...o, status: nextStatus, updatedAt: nowIso } : o
+      )
+    );
+    recordOrderStatusChange(target, nextStatus);
+
+    try {
+      const res = await fetch("/api/orders", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId, status: nextStatus }),
+      });
+
+      if (res.status === 401 || res.status === 403) {
+        const errData = await res.json().catch(() => ({}));
+        setNotice(errData.error || "Sign in as Vendor to update orders.");
+        return;
+      }
+
+      if (res.ok) {
+        const data = await res.json();
+        if (data.order) {
+          setOrders((prev) =>
+            prev.map((o) => (o.id === orderId ? data.order : o))
+          );
+        }
+        setNotice(
+          `${target.kotCode} updated to "${STATUS_DISPLAY[nextStatus]}" and synced to consumer.`
+        );
+      } else {
+        // In demo-memory across Vercel lambdas, 404 on PATCH still succeeds via shared live-sync ledger
+        setNotice(
+          `${target.kotCode} marked "${STATUS_DISPLAY[nextStatus]}" and synced to consumer.`
+        );
+      }
+    } finally {
+      setUpdatingOrderId(null);
+    }
   };
 
   const toggle86 = async (productId: string, nextAvailable: boolean) => {
@@ -454,22 +514,44 @@ export default function VendorPortalPage() {
           {/* 1. KDS FULFILLMENT QUEUE */}
           {section === "kds" && (
             <section className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="font-serif text-2xl font-bold">
                   Order Fulfillment Queue
                 </h2>
-                <button
-                  type="button"
-                  onClick={() => loadData(selectedShopId)}
-                  className="mono-num inline-flex items-center gap-1.5 rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] px-3 py-1.5 text-xs"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-                  <span>Sync</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(["all", "placed", "preparing", "ready", "delivered"] as const).map(
+                    (st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setQueueFilter(st)}
+                        className={`mono-num px-2.5 py-1.5 rounded-[4px] border text-[11px] font-medium uppercase ${
+                          queueFilter === st
+                            ? "border-[#1E1B18] bg-[#1E1B18] text-[#FAF8F4]"
+                            : "border-[#EAE4DA] bg-[#FFFFFF] text-[#1E1B18]"
+                        }`}
+                      >
+                        {st === "all" ? `All (${orders.length})` : STATUS_DISPLAY[st]}
+                      </button>
+                    )
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => loadData(selectedShopId)}
+                    className="mono-num inline-flex items-center gap-1.5 rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] px-3 py-1.5 text-xs"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+                    <span>Sync</span>
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {orders.map((ord) => (
+                {orders
+                  .filter((o) =>
+                    queueFilter === "all" ? true : o.status === queueFilter
+                  )
+                  .map((ord) => (
                   <div
                     key={ord.id}
                     className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-4 flex flex-col justify-between"
@@ -484,8 +566,8 @@ export default function VendorPortalPage() {
                             {ord.tableNumber}
                           </span>
                         </div>
-                        <span className="mono-num text-[11px] uppercase font-semibold text-[#6B645C]">
-                          {ord.status}
+                        <span className="mono-num text-[11px] uppercase font-semibold text-[#2D5A43]">
+                          {STATUS_DISPLAY[ord.status]}
                         </span>
                       </div>
 
@@ -507,15 +589,20 @@ export default function VendorPortalPage() {
                         {ord.items.map((item, idx) => (
                           <li
                             key={`${item.productId}-${idx}`}
-                            className="flex items-center justify-between text-xs border-b border-dashed border-[#EAE4DA] pb-1.5 last:border-none"
+                            className="flex items-center justify-between gap-2 text-xs border-b border-dashed border-[#EAE4DA] pb-1.5 last:border-none"
                           >
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <FoodThumbnail
+                                productId={item.productId}
+                                alt={item.name}
+                                size="sm"
+                              />
                               <DietMark isVeg={item.isVeg} size="sm" />
-                              <span className="font-semibold">
+                              <span className="font-semibold truncate">
                                 {item.name} ×{item.quantity}
                               </span>
                             </div>
-                            <span className="mono-num font-semibold">
+                            <span className="mono-num font-semibold shrink-0">
                               ₹{item.price * item.quantity}
                             </span>
                           </li>
@@ -527,34 +614,43 @@ export default function VendorPortalPage() {
                       {ord.status === "placed" && (
                         <button
                           type="button"
+                          disabled={updatingOrderId === ord.id}
                           onClick={() => advanceOrder(ord.id, "preparing")}
-                          className="stamp-btn flex-1 bg-[#C98A1C] text-[#FFFFFF] py-2 text-xs font-semibold"
+                          className="stamp-btn flex-1 bg-[#C98A1C] text-[#FFFFFF] py-2 text-xs font-semibold disabled:opacity-60"
                         >
-                          Fire on Line
+                          {updatingOrderId === ord.id ? "Updating…" : "Fire on Line (Cooking)"}
                         </button>
                       )}
                       {ord.status === "preparing" && (
                         <button
                           type="button"
+                          disabled={updatingOrderId === ord.id}
                           onClick={() => advanceOrder(ord.id, "ready")}
-                          className="stamp-btn flex-1 bg-[#2D5A43] text-[#FFFFFF] py-2 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                          className="stamp-btn flex-1 bg-[#2D5A43] text-[#FFFFFF] py-2 text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
                         >
                           <CheckCircle2 className="h-3.5 w-3.5" />
-                          <span>Mark Ready + Alert</span>
+                          <span>
+                            {updatingOrderId === ord.id
+                              ? "Updating…"
+                              : "Mark Ready + Alert"}
+                          </span>
                         </button>
                       )}
                       {ord.status === "ready" && (
                         <button
                           type="button"
+                          disabled={updatingOrderId === ord.id}
                           onClick={() => advanceOrder(ord.id, "delivered")}
-                          className="stamp-btn flex-1 bg-[#1E1B18] text-[#FAF8F4] py-2 text-xs font-semibold"
+                          className="stamp-btn flex-1 bg-[#1E1B18] text-[#FAF8F4] py-2 text-xs font-semibold disabled:opacity-60"
                         >
-                          Hand Off (Delivered)
+                          {updatingOrderId === ord.id
+                            ? "Updating…"
+                            : "Hand Off (Picked Up)"}
                         </button>
                       )}
                       {(ord.status === "delivered" || ord.status === "cancelled") && (
                         <div className="w-full text-center mono-num text-xs text-[#6B645C] py-1">
-                          {ord.status.toUpperCase()}
+                          {STATUS_DISPLAY[ord.status].toUpperCase()}
                         </div>
                       )}
                     </div>

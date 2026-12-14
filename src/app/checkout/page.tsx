@@ -7,6 +7,7 @@ import { ArrowLeft, Clock, Flame, ShieldCheck, Users } from "lucide-react";
 import { createOrder } from "@/app/actions/order";
 import { BroadsheetHeader } from "@/components/BroadsheetHeader";
 import { SlideToPay } from "@/components/SlideToPay";
+import { recordPlacedOrders } from "@/lib/live-sync";
 import { useCartStore } from "@/store/useCartStore";
 
 export default function CheckoutPage() {
@@ -87,6 +88,7 @@ export default function CheckoutPage() {
       }
 
       setLastOrder(res.group.id, res.group.receiptCode, res.group);
+      recordPlacedOrders(res.group.orders ?? []);
       clearCart();
       router.push(`/confirmation?groupId=${encodeURIComponent(res.group.id)}`);
     });

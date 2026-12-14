@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import {
   createSplitOrderGroup,
+  ensureSupabasePool,
   getOrderGroupWithOrders,
   listOrders,
   listRecentNotifications,
@@ -30,12 +31,17 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ group });
   }
 
-  const [orders, notifications] = await Promise.all([
+  const [orders, notifications, pool] = await Promise.all([
     listOrders({ parkId, shopId, tableNumber }),
     listRecentNotifications(tableNumber, parkId),
+    ensureSupabasePool(),
   ]);
 
-  return NextResponse.json({ orders, notifications });
+  return NextResponse.json({
+    orders,
+    notifications,
+    mode: pool ? "supabase-postgres" : "demo-memory",
+  });
 }
 
 const PatchStatusSchema = z.object({
@@ -58,11 +64,17 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const updated = await updateOrderStatus(parsed.data.orderId, parsed.data.status);
+    const [updated, pool] = await Promise.all([
+      updateOrderStatus(parsed.data.orderId, parsed.data.status),
+      ensureSupabasePool(),
+    ]);
     if (!updated) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
     }
-    return NextResponse.json({ order: updated });
+    return NextResponse.json({
+      order: updated,
+      mode: pool ? "supabase-postgres" : "demo-memory",
+    });
   } catch (err) {
     console.error("[PATCH /api/orders]", err);
     return NextResponse.json({ error: "Failed to update order" }, { status: 500 });

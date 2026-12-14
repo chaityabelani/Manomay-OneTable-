@@ -6,6 +6,9 @@ import { normalizeTableCode } from "@/lib/table-session";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+// Close gracefully at 50s so EventSource auto-reconnects without hitting Vercel's 300s timeout
+const STREAM_MAX_LIFETIME_MS = 50_000;
+
 export async function GET(req: NextRequest) {
   const tableFilter = req.nextUrl.searchParams.get("table")
     ? normalizeTableCode(req.nextUrl.searchParams.get("table"))
@@ -15,8 +18,18 @@ export async function GET(req: NextRequest) {
 
   const stream = new ReadableStream({
     start(controller) {
+      let closed = false;
       const seenNotifIds = new Set<string>();
       let lastCheckedIso = new Date(Date.now() - 10_000).toISOString();
+
+      const enqueueSafe = (chunk: string) => {
+        if (closed) return;
+        try {
+          controller.enqueue(encoder.encode(chunk));
+        } catch {
+          closed = true;
+        }
+      };
 
       const send = (event: ManomayStreamEvent) => {
         if (event.type === "order_updated") {
@@ -28,20 +41,16 @@ export async function GET(req: NextRequest) {
           }
           seenNotifIds.add(event.payload.id);
         }
-        try {
-          controller.enqueue(
-            encoder.encode(`data: ${JSON.stringify(event)}\n\n`)
-          );
-        } catch {
-          // Stream closed
-        }
+        enqueueSafe(`data: ${JSON.stringify(event)}\n\n`);
       };
 
+      // Hint fast EventSource reconnect after graceful close
+      enqueueSafe("retry: 1500\n\n");
       send({ type: "heartbeat", payload: { ts: new Date().toISOString() } });
       const unsubscribe = subscribeManomayEvents(send);
 
-      // Cross-lambda Supabase notifications poll so SSE works across Vercel instances
       const dbPoll = setInterval(async () => {
+        if (closed) return;
         try {
           const pool = await ensureSupabasePool();
           if (!pool) return;
@@ -80,18 +89,24 @@ export async function GET(req: NextRequest) {
 
       const keepalive = setInterval(() => {
         send({ type: "heartbeat", payload: { ts: new Date().toISOString() } });
-      }, 20_000);
+      }, 15_000);
 
-      req.signal.addEventListener("abort", () => {
+      const cleanup = () => {
+        if (closed) return;
+        closed = true;
         clearInterval(dbPoll);
         clearInterval(keepalive);
+        clearTimeout(recycleTimer);
         unsubscribe();
         try {
           controller.close();
         } catch {
-          // Ignore already closed
+          // Already closed
         }
-      });
+      };
+
+      const recycleTimer = setTimeout(cleanup, STREAM_MAX_LIFETIME_MS);
+      req.signal.addEventListener("abort", cleanup);
     },
   });
 

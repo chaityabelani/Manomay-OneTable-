@@ -1,6 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  mergeWithLiveLedger,
+  recordOrderStatusChange,
+  subscribeLiveSync,
+} from "@/lib/live-sync";
 import { useCartStore } from "@/store/useCartStore";
 import type { OrderDTO, OrderGroupDTO, OrderStatus } from "@/types/manomay";
 
@@ -51,7 +56,7 @@ export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) 
           const data = await res.json();
           if (data.group) {
             setGroup(data.group);
-            setOrders(data.group.orders ?? []);
+            setOrders(mergeWithLiveLedger(data.group.orders ?? []));
             setUsingLocalFallback(false);
             initialLoadedRef.current = true;
             setLoading(false);
@@ -63,12 +68,14 @@ export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) 
       const tbl = tableNumber || storeTable || "TBL-08";
       const res = await fetch(`/api/orders?table=${encodeURIComponent(tbl)}`);
       let serverOrders: OrderDTO[] = [];
+      let mode: string | undefined;
       if (res.ok) {
         const data = await res.json();
         serverOrders = data.orders ?? [];
+        mode = data.mode;
       }
 
-      // If running in Vercel demo-memory across lambdas, merge local lastOrderGroup
+      const merged = mergeWithLiveLedger(serverOrders, { tableNumber: tbl });
       const matchingLocalGroup =
         lastOrderGroup &&
         (lastOrderGroup.id === targetGroupId ||
@@ -77,30 +84,16 @@ export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) 
           : null;
 
       if (matchingLocalGroup) {
-        const serverIds = new Set(serverOrders.map((o) => o.id));
-        const localOnly = (matchingLocalGroup.orders ?? []).filter(
-          (o) => !serverIds.has(o.id)
-        );
-        if (localOnly.length > 0) {
-          setGroup(matchingLocalGroup);
-          setOrders([...localOnly, ...serverOrders]);
-          setUsingLocalFallback(true);
-          initialLoadedRef.current = true;
-          setLoading(false);
-          return;
-        }
-      }
-
-      if (matchingLocalGroup && !group) {
         setGroup(matchingLocalGroup);
       }
-      setOrders(serverOrders);
-      setUsingLocalFallback(false);
+
+      setOrders(merged);
+      setUsingLocalFallback(mode === "demo-memory");
       initialLoadedRef.current = true;
     } finally {
       setLoading(false);
     }
-  }, [groupId, tableNumber, lastOrderGroup, storeTable, group]);
+  }, [groupId, tableNumber, lastOrderGroup, storeTable]);
 
   useEffect(() => {
     let active = true;
@@ -146,7 +139,23 @@ export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) 
       if (active) setConnectionMode("sync");
     };
 
-    // Always run a lightweight 4s cross-lambda sync alongside SSE
+    // Instant cross-tab BroadcastChannel + localStorage sync
+    const unsubSync = subscribeLiveSync((msg) => {
+      if (!active) return;
+      if (msg.type === "status_updated") {
+        setOrders((prev) =>
+          mergeWithLiveLedger(
+            prev.map((o) => (o.id === msg.order.id ? msg.order : o)),
+            { tableNumber: effectiveTable }
+          )
+        );
+      } else if (msg.type === "orders_placed") {
+        setOrders((prev) =>
+          mergeWithLiveLedger(prev, { tableNumber: effectiveTable })
+        );
+      }
+    });
+
     const syncTimer = setInterval(refresh, 4000);
 
     const onVisible = () => {
@@ -159,6 +168,7 @@ export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) 
     return () => {
       active = false;
       es.close();
+      unsubSync();
       clearInterval(syncTimer);
       document.removeEventListener("visibilitychange", onVisible);
     };
@@ -177,6 +187,7 @@ export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) 
       )
     );
     updateLocalOrderStatus(orderId, next);
+    recordOrderStatusChange(target, next);
   };
 
   return {
