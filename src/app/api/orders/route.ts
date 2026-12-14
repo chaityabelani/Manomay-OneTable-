@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { requireRole } from "@/lib/auth";
 import {
   createSplitOrderGroup,
   getOrderGroupWithOrders,
@@ -39,6 +40,10 @@ const PatchStatusSchema = z.object({
 });
 
 export async function PATCH(req: NextRequest) {
+  const auth = await requireRole(["vendor", "super-admin"]);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
   try {
     const body = await req.json();
     const parsed = PatchStatusSchema.safeParse(body);

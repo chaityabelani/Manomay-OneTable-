@@ -1,8 +1,9 @@
-export type OrderStatus = "placed" | "preparing" | "ready" | "delivered";
+export type OrderStatus = "placed" | "preparing" | "ready" | "delivered" | "cancelled";
 export type PaymentStatus = "pending" | "paid" | "failed" | "refunded";
 export type PickupMode = "together" | "as_ready";
 export type SettlementMode = "single_host" | "split_diner";
 export type UserRole = "customer" | "vendor" | "super-admin";
+export type VerificationStatus = "pending_review" | "verified" | "rejected" | "suspended";
 
 export interface FoodParkDTO {
   id: string;
@@ -27,6 +28,7 @@ export interface ShopDTO {
   rushMinutesOffset: number;
   rating: number;
   commissionPct: number;
+  verificationStatus?: VerificationStatus;
 }
 
 export interface ProductModifier {
@@ -42,6 +44,7 @@ export interface ProductDTO {
   description: string;
   category: string;
   price: number;
+  stockCount?: number;
   isVeg: boolean;
   isAvailable: boolean; // false = 86'd
   estimatedPrepMinutes: number;
@@ -50,6 +53,8 @@ export interface ProductDTO {
   modifiers?: ProductModifier[];
   tags?: string[];
   verifiedByVendor: boolean;
+  isFlagged?: boolean;
+  isHidden?: boolean;
 }
 
 export interface OrderLineItem {
@@ -78,6 +83,7 @@ export interface OrderDTO {
   stallNumber: string;
   tableNumber: string;
   sessionId?: string;
+  userId?: string;
   items: OrderLineItem[];
   subtotal: number;
   gstAmount: number;
@@ -100,12 +106,15 @@ export interface OrderGroupDTO {
   parkId: string;
   tableNumber: string;
   sessionId?: string;
+  userId?: string;
   dinerNames: string[];
   pickupMode: PickupMode;
   settlementMode: SettlementMode;
   subtotal: number;
   gstAmount: number;
   platformFee: number;
+  discountAmount?: number;
+  couponCode?: string;
   grandTotal: number;
   paymentStatus: PaymentStatus;
   paymentId?: string;
@@ -150,5 +159,75 @@ export interface NotificationDTO {
   stallNumber: string;
   status: OrderStatus;
   message: string;
+  createdAt: string;
+}
+
+export interface UserProfileDTO {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: UserRole;
+  savedAddress: string;
+  dietaryPreference: "all" | "veg" | "jain";
+  loyaltyPoints: number;
+  isBanned: boolean;
+  shopId?: string;
+  createdAt: string;
+}
+
+export interface ReviewDTO {
+  id: string;
+  parkId: string;
+  shopId: string;
+  productId: string;
+  productName: string;
+  userId: string;
+  userName: string;
+  orderId?: string;
+  rating: number;
+  comment: string;
+  isFlagged: boolean;
+  isHidden: boolean;
+  createdAt: string;
+}
+
+export interface CouponDTO {
+  id: string;
+  shopId: string;
+  code: string;
+  type: "percentage" | "fixed";
+  value: number;
+  minOrder: number;
+  usageLimit: number;
+  usedCount: number;
+  active: boolean;
+  expiresAt: string;
+}
+
+export interface PayoutRequestDTO {
+  id: string;
+  shopId: string;
+  shopName: string;
+  amount: number;
+  destination: string;
+  status: "pending" | "paid";
+  createdAt: string;
+}
+
+export interface PlatformSettingsDTO {
+  platformFeePct: number;
+  loyaltyPointsPer100Inr: number;
+  maintenanceMode: boolean;
+  lastBackupAt?: string;
+}
+
+export interface AuditLogDTO {
+  id: string;
+  actorRole: UserRole;
+  actorName: string;
+  action: string;
+  targetId: string;
+  details: string;
   createdAt: string;
 }

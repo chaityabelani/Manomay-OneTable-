@@ -1,10 +1,15 @@
 import type {
+  AuditLogDTO,
+  CouponDTO,
   FoodParkDTO,
-  ShopDTO,
-  ProductDTO,
-  OrderGroupDTO,
-  OrderDTO,
   NotificationDTO,
+  OrderDTO,
+  OrderGroupDTO,
+  PayoutRequestDTO,
+  ProductDTO,
+  ReviewDTO,
+  ShopDTO,
+  UserProfileDTO,
 } from "@/types/manomay";
 
 export const DEFAULT_PARK_ID = "park-indiranagar-01";
@@ -557,6 +562,135 @@ export const SEED_NOTIFICATIONS: NotificationDTO[] = [
     stallNumber: "STALL 03",
     status: "ready",
     message: "KOT-409A from STALL 03 · Sharma Pav Bhaji is READY for pickup at counter.",
+    createdAt: nowIso,
+  },
+];
+
+export const SEED_USERS: UserProfileDTO[] = [
+  {
+    id: "usr-customer",
+    name: "Aarav Mehta",
+    email: "aarav@manomay.in",
+    phone: "+91 98450 11223",
+    role: "customer",
+    savedAddress: "12th Main Rd, HAL 2nd Stage, Indiranagar, Bengaluru",
+    dietaryPreference: "veg",
+    loyaltyPoints: 420,
+    isBanned: false,
+    createdAt: nowIso,
+  },
+  {
+    id: "usr-vendor",
+    name: "Rajesh Sharma",
+    email: "sharma.tawa@manomay.in",
+    phone: "+91 98450 33445",
+    role: "vendor",
+    savedAddress: "Stall 03, Manomay Chowk",
+    dietaryPreference: "veg",
+    loyaltyPoints: 0,
+    isBanned: false,
+    shopId: "stall-03",
+    createdAt: nowIso,
+  },
+  {
+    id: "usr-super-admin",
+    name: "Chaitya Belani",
+    email: "ops@manomay.in",
+    phone: "+91 98450 99000",
+    role: "super-admin",
+    savedAddress: "Manomay HQ, Indiranagar",
+    dietaryPreference: "all",
+    loyaltyPoints: 0,
+    isBanned: false,
+    createdAt: nowIso,
+  },
+];
+
+export const SEED_WISHLIST_PRODUCT_IDS: string[] = [
+  "prod-butter-pav-bhaji",
+  "prod-desighee-aloo-tikki",
+  "prod-irani-dum-chai",
+];
+
+export const SEED_REVIEWS: ReviewDTO[] = [
+  {
+    id: "rev-01",
+    parkId: DEFAULT_PARK_ID,
+    shopId: "stall-03",
+    productId: "prod-butter-pav-bhaji",
+    productName: "Amul Butter Pav Bhaji",
+    userId: "usr-customer",
+    userName: "Aarav Mehta",
+    orderId: "ord-kot-409-a",
+    rating: 5,
+    comment: "Piping hot laadi pav and rich tawa bhaji—zero sogginess.",
+    isFlagged: false,
+    isHidden: false,
+    createdAt: nowIso,
+  },
+  {
+    id: "rev-02",
+    parkId: DEFAULT_PARK_ID,
+    shopId: "stall-07",
+    productId: "prod-chicken-tikka-roll",
+    productName: "Chicken Tikka Roll",
+    userId: "usr-customer",
+    userName: "Aarav Mehta",
+    rating: 4,
+    comment: "Great charcoal smoke; mint chutney packs serious heat.",
+    isFlagged: true,
+    isHidden: false,
+    createdAt: nowIso,
+  },
+];
+
+export const SEED_COUPONS: CouponDTO[] = [
+  {
+    id: "cpn-01",
+    shopId: "all",
+    code: "CHOWK15",
+    type: "percentage",
+    value: 15,
+    minOrder: 200,
+    usageLimit: 500,
+    usedCount: 42,
+    active: true,
+    expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 30).toISOString(),
+  },
+  {
+    id: "cpn-02",
+    shopId: "stall-03",
+    code: "TAWA50",
+    type: "fixed",
+    value: 50,
+    minOrder: 250,
+    usageLimit: 200,
+    usedCount: 19,
+    active: true,
+    expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 14).toISOString(),
+  },
+];
+
+export const SEED_PAYOUTS: PayoutRequestDTO[] = [
+  {
+    id: "payreq-01",
+    shopId: "stall-03",
+    shopName: "Sharma Pav Bhaji",
+    amount: 4200,
+    destination: "sharma.pavbhaji@okhdfcbank",
+    status: "paid",
+    createdAt: nowIso,
+  },
+];
+
+export const SEED_AUDIT_LOGS: AuditLogDTO[] = [
+  {
+    id: "aud-01",
+    actorRole: "super-admin",
+    actorName: "Chaitya Belani",
+    action: "VENDOR_VERIFIED",
+    targetId: "stall-07",
+    details: "Verified FSSAI license & GST for Nizam Kebab House",
     createdAt: nowIso,
   },
 ];

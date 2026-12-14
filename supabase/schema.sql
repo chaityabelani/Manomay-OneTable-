@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS shops (
   rush_minutes_offset INTEGER NOT NULL DEFAULT 0,
   rating DOUBLE PRECISION NOT NULL DEFAULT 4.6,
   commission_pct DOUBLE PRECISION NOT NULL DEFAULT 8,
+  verification_status TEXT NOT NULL DEFAULT 'verified',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_shops_park ON shops(park_id);
@@ -36,6 +37,7 @@ CREATE TABLE IF NOT EXISTS products (
   description TEXT NOT NULL DEFAULT '',
   category TEXT NOT NULL,
   price INTEGER NOT NULL,
+  stock_count INTEGER NOT NULL DEFAULT 50,
   is_veg BOOLEAN NOT NULL,
   is_available BOOLEAN NOT NULL DEFAULT TRUE,
   estimated_prep_minutes INTEGER NOT NULL DEFAULT 10,
@@ -44,6 +46,8 @@ CREATE TABLE IF NOT EXISTS products (
   modifiers JSONB NOT NULL DEFAULT '[]'::jsonb,
   tags JSONB NOT NULL DEFAULT '[]'::jsonb,
   verified_by_vendor BOOLEAN NOT NULL DEFAULT TRUE,
+  is_flagged BOOLEAN NOT NULL DEFAULT FALSE,
+  is_hidden BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_products_park_shop ON products(park_id, shop_id);
@@ -54,12 +58,15 @@ CREATE TABLE IF NOT EXISTS order_groups (
   park_id TEXT NOT NULL REFERENCES food_parks(id) ON DELETE CASCADE,
   table_number TEXT NOT NULL,
   session_id TEXT,
+  user_id TEXT,
   diner_names JSONB NOT NULL DEFAULT '[]'::jsonb,
   pickup_mode TEXT NOT NULL DEFAULT 'together',
   settlement_mode TEXT NOT NULL DEFAULT 'single_host',
   subtotal INTEGER NOT NULL,
   gst_amount INTEGER NOT NULL,
   platform_fee INTEGER NOT NULL,
+  discount_amount INTEGER NOT NULL DEFAULT 0,
+  coupon_code TEXT,
   grand_total INTEGER NOT NULL,
   payment_status TEXT NOT NULL DEFAULT 'pending',
   payment_id TEXT,
@@ -79,6 +86,7 @@ CREATE TABLE IF NOT EXISTS orders (
   stall_number TEXT NOT NULL,
   table_number TEXT NOT NULL,
   session_id TEXT,
+  user_id TEXT,
   items JSONB NOT NULL DEFAULT '[]'::jsonb,
   subtotal INTEGER NOT NULL,
   gst_amount INTEGER NOT NULL,
@@ -113,19 +121,70 @@ CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   email TEXT UNIQUE NOT NULL,
+  phone TEXT NOT NULL DEFAULT '',
   role TEXT NOT NULL DEFAULT 'customer',
+  saved_address TEXT NOT NULL DEFAULT '',
+  dietary_preference TEXT NOT NULL DEFAULT 'all',
+  loyalty_points INTEGER NOT NULL DEFAULT 250,
+  is_banned BOOLEAN NOT NULL DEFAULT FALSE,
   shop_id TEXT,
   park_id TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS wishlists (
+  user_id TEXT NOT NULL,
+  product_id TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (user_id, product_id)
 );
 
 CREATE TABLE IF NOT EXISTS reviews (
   id TEXT PRIMARY KEY,
   park_id TEXT NOT NULL,
   shop_id TEXT NOT NULL,
+  product_id TEXT NOT NULL,
+  product_name TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  user_name TEXT NOT NULL,
   order_id TEXT,
   rating INTEGER NOT NULL CHECK (rating >= 1 AND rating <= 5),
-  comment TEXT,
+  comment TEXT NOT NULL DEFAULT '',
+  is_flagged BOOLEAN NOT NULL DEFAULT FALSE,
+  is_hidden BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS coupons (
+  id TEXT PRIMARY KEY,
+  shop_id TEXT NOT NULL,
+  code TEXT UNIQUE NOT NULL,
+  type TEXT NOT NULL DEFAULT 'percentage',
+  value INTEGER NOT NULL,
+  min_order INTEGER NOT NULL DEFAULT 0,
+  usage_limit INTEGER NOT NULL DEFAULT 100,
+  used_count INTEGER NOT NULL DEFAULT 0,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  expires_at TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS payout_requests (
+  id TEXT PRIMARY KEY,
+  shop_id TEXT NOT NULL,
+  shop_name TEXT NOT NULL,
+  amount INTEGER NOT NULL,
+  destination TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id TEXT PRIMARY KEY,
+  actor_role TEXT NOT NULL,
+  actor_name TEXT NOT NULL,
+  action TEXT NOT NULL,
+  target_id TEXT NOT NULL,
+  details TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

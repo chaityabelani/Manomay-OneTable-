@@ -2,16 +2,24 @@ import type { Pool } from "pg";
 import { getPool, SCHEMA_DDL } from "@/lib/db";
 import {
   DEFAULT_PARK_ID,
+  SEED_AUDIT_LOGS,
+  SEED_COUPONS,
   SEED_NOTIFICATIONS,
   SEED_ORDER_GROUPS,
   SEED_ORDERS,
   SEED_PARK,
+  SEED_PAYOUTS,
   SEED_PRODUCTS,
+  SEED_REVIEWS,
   SEED_SHOPS,
+  SEED_USERS,
+  SEED_WISHLIST_PRODUCT_IDS,
 } from "@/lib/seed";
 import { emitManomayEvent } from "@/lib/events";
 import { normalizeTableCode, verifyTableToken } from "@/lib/table-session";
 import type {
+  AuditLogDTO,
+  CouponDTO,
   FoodParkDTO,
   NotificationDTO,
   OrderDTO,
@@ -19,15 +27,20 @@ import type {
   OrderLineItem,
   OrderStatus,
   PaymentStatus,
+  PayoutRequestDTO,
   PickupMode,
+  PlatformSettingsDTO,
   ProductDTO,
+  ReviewDTO,
   SettlementMode,
   SharedTabItem,
   ShopDTO,
   TableSessionDTO,
+  UserProfileDTO,
+  VerificationStatus,
 } from "@/types/manomay";
 
-interface MemoryStore {
+export interface MemoryStore {
   seeded: boolean;
   parks: FoodParkDTO[];
   shops: ShopDTO[];
@@ -36,6 +49,13 @@ interface MemoryStore {
   orders: OrderDTO[];
   tableSessions: TableSessionDTO[];
   notifications: NotificationDTO[];
+  users: UserProfileDTO[];
+  wishlists: Record<string, string[]>;
+  reviews: ReviewDTO[];
+  coupons: CouponDTO[];
+  payouts: PayoutRequestDTO[];
+  auditLogs: AuditLogDTO[];
+  settings: PlatformSettingsDTO;
   receiptSeq: number;
 }
 
@@ -44,17 +64,28 @@ declare global {
   var _manomayMemory: MemoryStore | undefined;
 }
 
-function getMemoryStore(): MemoryStore {
+export function getMemoryStore(): MemoryStore {
   if (!global._manomayMemory) {
     global._manomayMemory = {
       seeded: true,
       parks: [{ ...SEED_PARK }],
-      shops: SEED_SHOPS.map((s) => ({ ...s })),
-      products: SEED_PRODUCTS.map((p) => ({ ...p })),
+      shops: SEED_SHOPS.map((s) => ({ ...s, verificationStatus: "verified" as VerificationStatus })),
+      products: SEED_PRODUCTS.map((p) => ({ ...p, stockCount: 45, isFlagged: false, isHidden: false })),
       orderGroups: SEED_ORDER_GROUPS.map((g) => ({ ...g })),
       orders: SEED_ORDERS.map((o) => ({ ...o, items: [...o.items] })),
       tableSessions: [],
       notifications: SEED_NOTIFICATIONS.map((n) => ({ ...n })),
+      users: SEED_USERS.map((u) => ({ ...u })),
+      wishlists: { "usr-customer": [...SEED_WISHLIST_PRODUCT_IDS] },
+      reviews: SEED_REVIEWS.map((r) => ({ ...r })),
+      coupons: SEED_COUPONS.map((c) => ({ ...c })),
+      payouts: SEED_PAYOUTS.map((p) => ({ ...p })),
+      auditLogs: SEED_AUDIT_LOGS.map((a) => ({ ...a })),
+      settings: {
+        platformFeePct: 2.5,
+        loyaltyPointsPer100Inr: 10,
+        maintenanceMode: false,
+      },
       receiptSeq: 411,
     };
   }
@@ -270,6 +301,7 @@ function rowToShop(r: Record<string, unknown>): ShopDTO {
     rushMinutesOffset: Number(r.rush_minutes_offset ?? 0),
     rating: Number(r.rating ?? 4.6),
     commissionPct: Number(r.commission_pct ?? 8),
+    verificationStatus: (r.verification_status as VerificationStatus) ?? "verified",
   };
 }
 
@@ -282,6 +314,7 @@ function rowToProduct(r: Record<string, unknown>): ProductDTO {
     description: String(r.description ?? ""),
     category: String(r.category),
     price: Number(r.price),
+    stockCount: Number(r.stock_count ?? 50),
     isVeg: Boolean(r.is_veg),
     isAvailable: Boolean(r.is_available),
     estimatedPrepMinutes: Number(r.estimated_prep_minutes ?? 10),
@@ -290,6 +323,8 @@ function rowToProduct(r: Record<string, unknown>): ProductDTO {
     modifiers: Array.isArray(r.modifiers) ? (r.modifiers as ProductDTO["modifiers"]) : [],
     tags: Array.isArray(r.tags) ? (r.tags as string[]) : [],
     verifiedByVendor: Boolean(r.verified_by_vendor ?? true),
+    isFlagged: Boolean(r.is_flagged ?? false),
+    isHidden: Boolean(r.is_hidden ?? false),
   };
 }
 
@@ -1026,6 +1061,7 @@ export async function updateOrderStatus(
       preparing: "now firing on the line",
       ready: "READY for pickup at counter",
       delivered: "picked up & completed",
+      cancelled: "cancelled & refunded",
     };
     const notif: NotificationDTO = {
       id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,

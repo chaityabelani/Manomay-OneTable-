@@ -47,4 +47,21 @@ export async function getCurrentSession(): Promise<AuthSessionPayload | null> {
   return verifyRoleToken(token);
 }
 
+export async function requireRole(
+  allowed: UserRole[]
+): Promise<{ ok: true; session: AuthSessionPayload } | { ok: false; status: 401 | 403; error: string }> {
+  const session = await getCurrentSession();
+  if (!session) {
+    return { ok: false, status: 401, error: "Authentication required" };
+  }
+  if (!allowed.includes(session.role)) {
+    return {
+      ok: false,
+      status: 403,
+      error: `Forbidden: requires role ${allowed.join(" or ")}`,
+    };
+  }
+  return { ok: true, session };
+}
+
 export const AUTH_COOKIE_NAME = COOKIE_NAME;

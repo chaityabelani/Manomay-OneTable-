@@ -1,10 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import * as XLSX from "xlsx";
+import { requireRole } from "@/lib/auth";
 import { listOrders, listShops } from "@/lib/data-service";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
+  const auth = await requireRole(["vendor", "super-admin"]);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
   const shopId = req.nextUrl.searchParams.get("shopId") || "all";
   const [orders, shops] = await Promise.all([
     listOrders({ shopId }),

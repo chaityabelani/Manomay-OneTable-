@@ -14,16 +14,21 @@ export async function POST(req: NextRequest) {
   const role = (body.role as UserRole) || "customer";
   const name =
     role === "super-admin"
-      ? "Park Director"
+      ? "Chaitya Belani"
       : role === "vendor"
-        ? "Stall Chef"
-        : "Table Diner";
+        ? "Rajesh Sharma"
+        : "Aarav Mehta";
 
   const token = await signRoleToken({
-    userId: `usr-${role}`,
+    userId:
+      role === "super-admin"
+        ? "usr-super-admin"
+        : role === "vendor"
+          ? "usr-vendor"
+          : "usr-customer",
     name,
     role,
-    shopId: body.shopId,
+    shopId: role === "vendor" ? body.shopId || "stall-03" : undefined,
     parkId: "park-indiranagar-01",
   });
 
@@ -31,8 +36,15 @@ export async function POST(req: NextRequest) {
   res.cookies.set(AUTH_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: 60 * 60 * 24,
   });
+  return res;
+}
+
+export async function DELETE() {
+  const res = NextResponse.json({ ok: true });
+  res.cookies.delete(AUTH_COOKIE_NAME);
   return res;
 }

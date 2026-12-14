@@ -1,0 +1,854 @@
+import {
+  ensureSupabasePool,
+  getMemoryStore,
+  listOrders,
+  listProducts,
+  listShops,
+} from "@/lib/data-service";
+import { emitManomayEvent } from "@/lib/events";
+import { DEFAULT_PARK_ID } from "@/lib/seed";
+import type {
+  AuditLogDTO,
+  CouponDTO,
+  OrderDTO,
+  PayoutRequestDTO,
+  PlatformSettingsDTO,
+  ProductDTO,
+  ReviewDTO,
+  ShopDTO,
+  UserProfileDTO,
+  UserRole,
+  VerificationStatus,
+} from "@/types/manomay";
+
+export async function appendAuditLog(entry: {
+  actorRole: UserRole;
+  actorName: string;
+  action: string;
+  targetId: string;
+  details: string;
+}): Promise<AuditLogDTO> {
+  const log: AuditLogDTO = {
+    id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    ...entry,
+    createdAt: new Date().toISOString(),
+  };
+
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    await pool.query(
+      `INSERT INTO audit_logs (id, actor_role, actor_name, action, target_id, details)
+       VALUES ($1,$2,$3,$4,$5,$6)`,
+      [log.id, log.actorRole, log.actorName, log.action, log.targetId, log.details]
+    );
+  } else {
+    getMemoryStore().auditLogs.unshift(log);
+  }
+  return log;
+}
+
+// ==========================================
+// 1. CONSUMER / USER DASHBOARD FUNCTIONS
+// ==========================================
+
+export async function getUserProfile(userId = "usr-customer"): Promise<UserProfileDTO> {
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    const { rows } = await pool.query("SELECT * FROM users WHERE id = $1 LIMIT 1", [
+      userId,
+    ]);
+    if (rows[0]) {
+      const r = rows[0];
+      return {
+        id: String(r.id),
+        name: String(r.name),
+        email: String(r.email),
+        phone: String(r.phone ?? ""),
+        role: r.role as UserRole,
+        savedAddress: String(r.saved_address ?? ""),
+        dietaryPreference: (r.dietary_preference as UserProfileDTO["dietaryPreference"]) ?? "all",
+        loyaltyPoints: Number(r.loyalty_points ?? 250),
+        isBanned: Boolean(r.is_banned),
+        shopId: r.shop_id ? String(r.shop_id) : undefined,
+        createdAt: r.created_at
+          ? new Date(String(r.created_at)).toISOString()
+          : new Date().toISOString(),
+      };
+    }
+  }
+  const mem = getMemoryStore();
+  return (
+    mem.users.find((u) => u.id === userId) ??
+    mem.users[0]
+  );
+}
+
+export async function updateUserProfile(
+  userId: string,
+  patch: Partial<Pick<UserProfileDTO, "name" | "phone" | "savedAddress" | "dietaryPreference">>
+): Promise<UserProfileDTO> {
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    const current = await getUserProfile(userId);
+    const next = {
+      name: patch.name ?? current.name,
+      phone: patch.phone ?? current.phone,
+      savedAddress: patch.savedAddress ?? current.savedAddress,
+      dietaryPreference: patch.dietaryPreference ?? current.dietaryPreference,
+    };
+    await pool.query(
+      `INSERT INTO users (id, name, email, phone, role, saved_address, dietary_preference, loyalty_points)
+       VALUES ($1,$2,$3,$4,'customer',$5,$6,250)
+       ON CONFLICT (id) DO UPDATE SET
+         name = EXCLUDED.name,
+         phone = EXCLUDED.phone,
+         saved_address = EXCLUDED.saved_address,
+         dietary_preference = EXCLUDED.dietary_preference`,
+      [
+        userId,
+        next.name,
+        `${userId}@manomay.in`,
+        next.phone,
+        next.savedAddress,
+        next.dietaryPreference,
+      ]
+    );
+    return { ...current, ...next };
+  }
+
+  const mem = getMemoryStore();
+  const user = mem.users.find((u) => u.id === userId);
+  if (user) {
+    Object.assign(user, patch);
+    return { ...user };
+  }
+  return getUserProfile(userId);
+}
+
+export async function getWishlistProductIds(userId = "usr-customer"): Promise<string[]> {
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    const { rows } = await pool.query(
+      "SELECT product_id FROM wishlists WHERE user_id = $1",
+      [userId]
+    );
+    return rows.map((r) => String(r.product_id));
+  }
+  return getMemoryStore().wishlists[userId] ?? [];
+}
+
+export async function toggleWishlistItem(
+  userId: string,
+  productId: string
+): Promise<string[]> {
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    const { rows } = await pool.query(
+      "SELECT 1 FROM wishlists WHERE user_id = $1 AND product_id = $2",
+      [userId, productId]
+    );
+    if (rows[0]) {
+      await pool.query(
+        "DELETE FROM wishlists WHERE user_id = $1 AND product_id = $2",
+        [userId, productId]
+      );
+    } else {
+      await pool.query(
+        "INSERT INTO wishlists (user_id, product_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+        [userId, productId]
+      );
+    }
+    return getWishlistProductIds(userId);
+  }
+
+  const mem = getMemoryStore();
+  const list = mem.wishlists[userId] ?? [];
+  const exists = list.includes(productId);
+  mem.wishlists[userId] = exists
+    ? list.filter((id) => id !== productId)
+    : [...list, productId];
+  return mem.wishlists[userId];
+}
+
+export async function cancelCustomerOrder(
+  orderId: string
+): Promise<{ ok: true; order: OrderDTO } | { ok: false; error: string }> {
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    const { rows } = await pool.query("SELECT * FROM orders WHERE id = $1 LIMIT 1", [
+      orderId,
+    ]);
+    const ord = rows[0];
+    if (!ord) return { ok: false, error: "Order not found" };
+    if (ord.status !== "placed") {
+      return {
+        ok: false,
+        error: `Cannot cancel once kitchen status is "${ord.status}".`,
+      };
+    }
+    const { rows: updated } = await pool.query(
+      "UPDATE orders SET status = 'cancelled', payment_status = 'refunded', updated_at = NOW() WHERE id = $1 RETURNING *",
+      [orderId]
+    );
+    const r = updated[0];
+    emitManomayEvent({
+      type: "order_updated",
+      payload: {
+        id: `notif-${Date.now()}`,
+        parkId: String(r.park_id),
+        tableNumber: String(r.table_number),
+        orderId,
+        kotCode: String(r.kot_code),
+        shopName: String(r.shop_name),
+        stallNumber: String(r.stall_number),
+        status: "cancelled",
+        message: `${r.kot_code} cancelled by diner — instant refund initiated.`,
+        createdAt: new Date().toISOString(),
+      },
+    });
+    return {
+      ok: true,
+      order: {
+        id: String(r.id),
+        kotCode: String(r.kot_code),
+        orderGroupId: String(r.order_group_id),
+        receiptCode: String(r.receipt_code),
+        parkId: String(r.park_id),
+        shopId: String(r.shop_id),
+        shopName: String(r.shop_name),
+        stallNumber: String(r.stall_number),
+        tableNumber: String(r.table_number),
+        items: Array.isArray(r.items) ? r.items : [],
+        subtotal: Number(r.subtotal),
+        gstAmount: Number(r.gst_amount),
+        platformFee: Number(r.platform_fee),
+        totalAmount: Number(r.total_amount),
+        status: "cancelled",
+        paymentStatus: "refunded",
+        pickupMode: r.pickup_mode,
+        estimatedReadyMinutes: Number(r.estimated_ready_minutes),
+        fireDelayMinutes: Number(r.fire_delay_minutes),
+        fireAt: new Date(String(r.fire_at)).toISOString(),
+        createdAt: new Date(String(r.created_at)).toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+    };
+  }
+
+  const mem = getMemoryStore();
+  const ord = mem.orders.find((o) => o.id === orderId);
+  if (!ord) return { ok: false, error: "Order not found" };
+  if (ord.status !== "placed") {
+    return {
+      ok: false,
+      error: `Cannot cancel once kitchen status is "${ord.status}".`,
+    };
+  }
+  ord.status = "cancelled";
+  ord.paymentStatus = "refunded";
+  ord.updatedAt = new Date().toISOString();
+  return { ok: true, order: { ...ord } };
+}
+
+export async function listReviews(includeHidden = false): Promise<ReviewDTO[]> {
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    const { rows } = await pool.query(
+      includeHidden
+        ? "SELECT * FROM reviews ORDER BY created_at DESC"
+        : "SELECT * FROM reviews WHERE is_hidden = FALSE ORDER BY created_at DESC"
+    );
+    return rows.map((r) => ({
+      id: String(r.id),
+      parkId: String(r.park_id),
+      shopId: String(r.shop_id),
+      productId: String(r.product_id),
+      productName: String(r.product_name),
+      userId: String(r.user_id),
+      userName: String(r.user_name),
+      orderId: r.order_id ? String(r.order_id) : undefined,
+      rating: Number(r.rating),
+      comment: String(r.comment ?? ""),
+      isFlagged: Boolean(r.is_flagged),
+      isHidden: Boolean(r.is_hidden),
+      createdAt: new Date(String(r.created_at)).toISOString(),
+    }));
+  }
+  return getMemoryStore().reviews.filter((r) => (includeHidden ? true : !r.isHidden));
+}
+
+export async function submitProductReview(input: {
+  userId: string;
+  userName: string;
+  productId: string;
+  productName: string;
+  shopId: string;
+  orderId?: string;
+  rating: number;
+  comment: string;
+}): Promise<ReviewDTO> {
+  const review: ReviewDTO = {
+    id: `rev-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    parkId: DEFAULT_PARK_ID,
+    shopId: input.shopId,
+    productId: input.productId,
+    productName: input.productName,
+    userId: input.userId,
+    userName: input.userName,
+    orderId: input.orderId,
+    rating: Math.max(1, Math.min(5, Math.round(input.rating))),
+    comment: input.comment.trim(),
+    isFlagged: false,
+    isHidden: false,
+    createdAt: new Date().toISOString(),
+  };
+
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    await pool.query(
+      `INSERT INTO reviews (id, park_id, shop_id, product_id, product_name, user_id, user_name, order_id, rating, comment)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      [
+        review.id,
+        review.parkId,
+        review.shopId,
+        review.productId,
+        review.productName,
+        review.userId,
+        review.userName,
+        review.orderId ?? null,
+        review.rating,
+        review.comment,
+      ]
+    );
+  } else {
+    getMemoryStore().reviews.unshift(review);
+  }
+  return review;
+}
+
+// ==========================================
+// 2. VENDOR PORTAL FUNCTIONS
+// ==========================================
+
+export async function createVendorProduct(input: {
+  shopId: string;
+  name: string;
+  description?: string;
+  category: string;
+  price: number;
+  stockCount?: number;
+  isVeg: boolean;
+  estimatedPrepMinutes?: number;
+}): Promise<ProductDTO> {
+  const product: ProductDTO = {
+    id: `prod-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    parkId: DEFAULT_PARK_ID,
+    shopId: input.shopId,
+    name: input.name.trim(),
+    description: input.description?.trim() || "Freshly prepared at stall counter.",
+    category: input.category.trim() || "Specials",
+    price: Math.round(input.price),
+    stockCount: input.stockCount ?? 50,
+    isVeg: input.isVeg,
+    isAvailable: true,
+    estimatedPrepMinutes: input.estimatedPrepMinutes ?? 10,
+    spiceLevel: "medium",
+    isJainAvailable: false,
+    modifiers: [],
+    tags: [input.category.toLowerCase(), input.isVeg ? "veg" : "non-veg"],
+    verifiedByVendor: true,
+    isFlagged: false,
+    isHidden: false,
+  };
+
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    await pool.query(
+      `INSERT INTO products (id, park_id, shop_id, name, description, category, price, stock_count, is_veg, is_available, estimated_prep_minutes, spice_level, is_jain_available, modifiers, tags, verified_by_vendor)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15::jsonb,$16)`,
+      [
+        product.id,
+        product.parkId,
+        product.shopId,
+        product.name,
+        product.description,
+        product.category,
+        product.price,
+        product.stockCount ?? 50,
+        product.isVeg,
+        product.isAvailable,
+        product.estimatedPrepMinutes,
+        "medium",
+        false,
+        "[]",
+        JSON.stringify(product.tags ?? []),
+        true,
+      ]
+    );
+  } else {
+    getMemoryStore().products.unshift(product);
+  }
+  return product;
+}
+
+export async function updateVendorProduct(
+  productId: string,
+  patch: Partial<Pick<ProductDTO, "name" | "price" | "stockCount" | "category" | "isVeg" | "isAvailable">>
+): Promise<ProductDTO | null> {
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    const existing = (await listProducts({ includeUnavailable: true })).find(
+      (p) => p.id === productId
+    );
+    if (!existing) return null;
+    const next = { ...existing, ...patch };
+    await pool.query(
+      `UPDATE products SET name = $2, price = $3, stock_count = $4, category = $5, is_veg = $6, is_available = $7 WHERE id = $1`,
+      [
+        productId,
+        next.name,
+        next.price,
+        next.stockCount ?? 50,
+        next.category,
+        next.isVeg,
+        next.isAvailable,
+      ]
+    );
+    return next;
+  }
+
+  const prod = getMemoryStore().products.find((p) => p.id === productId);
+  if (!prod) return null;
+  Object.assign(prod, patch);
+  return { ...prod };
+}
+
+export async function deleteVendorProduct(productId: string): Promise<boolean> {
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    const res = await pool.query("DELETE FROM products WHERE id = $1", [productId]);
+    return (res.rowCount ?? 0) > 0;
+  }
+  const mem = getMemoryStore();
+  const before = mem.products.length;
+  mem.products = mem.products.filter((p) => p.id !== productId);
+  return mem.products.length < before;
+}
+
+export async function listCoupons(shopId?: string): Promise<CouponDTO[]> {
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    const { rows } =
+      shopId && shopId !== "all"
+        ? await pool.query(
+            "SELECT * FROM coupons WHERE shop_id = $1 OR shop_id = 'all' ORDER BY code ASC",
+            [shopId]
+          )
+        : await pool.query("SELECT * FROM coupons ORDER BY code ASC");
+    return rows.map((r) => ({
+      id: String(r.id),
+      shopId: String(r.shop_id),
+      code: String(r.code),
+      type: r.type as CouponDTO["type"],
+      value: Number(r.value),
+      minOrder: Number(r.min_order),
+      usageLimit: Number(r.usage_limit),
+      usedCount: Number(r.used_count),
+      active: Boolean(r.active),
+      expiresAt: new Date(String(r.expires_at)).toISOString(),
+    }));
+  }
+  return getMemoryStore().coupons.filter((c) =>
+    !shopId || shopId === "all" ? true : c.shopId === shopId || c.shopId === "all"
+  );
+}
+
+export async function createCoupon(input: {
+  shopId: string;
+  code: string;
+  type: "percentage" | "fixed";
+  value: number;
+  minOrder: number;
+  usageLimit: number;
+}): Promise<CouponDTO> {
+  const coupon: CouponDTO = {
+    id: `cpn-${Date.now()}`,
+    shopId: input.shopId,
+    code: input.code.trim().toUpperCase(),
+    type: input.type,
+    value: input.value,
+    minOrder: input.minOrder,
+    usageLimit: input.usageLimit,
+    usedCount: 0,
+    active: true,
+    expiresAt: new Date(Date.now() + 1000 * 60 * 60 * 24 * 30).toISOString(),
+  };
+
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    await pool.query(
+      `INSERT INTO coupons (id, shop_id, code, type, value, min_order, usage_limit, used_count, active, expires_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,0,TRUE,$8)`,
+      [
+        coupon.id,
+        coupon.shopId,
+        coupon.code,
+        coupon.type,
+        coupon.value,
+        coupon.minOrder,
+        coupon.usageLimit,
+        coupon.expiresAt,
+      ]
+    );
+  } else {
+    getMemoryStore().coupons.unshift(coupon);
+  }
+  return coupon;
+}
+
+export async function toggleCouponActive(id: string, active: boolean): Promise<void> {
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    await pool.query("UPDATE coupons SET active = $2 WHERE id = $1", [id, active]);
+  } else {
+    const c = getMemoryStore().coupons.find((x) => x.id === id);
+    if (c) c.active = active;
+  }
+}
+
+export async function listPayoutRequests(shopId?: string): Promise<PayoutRequestDTO[]> {
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    const { rows } =
+      shopId && shopId !== "all"
+        ? await pool.query(
+            "SELECT * FROM payout_requests WHERE shop_id = $1 ORDER BY created_at DESC",
+            [shopId]
+          )
+        : await pool.query("SELECT * FROM payout_requests ORDER BY created_at DESC");
+    return rows.map((r) => ({
+      id: String(r.id),
+      shopId: String(r.shop_id),
+      shopName: String(r.shop_name),
+      amount: Number(r.amount),
+      destination: String(r.destination),
+      status: r.status as PayoutRequestDTO["status"],
+      createdAt: new Date(String(r.created_at)).toISOString(),
+    }));
+  }
+  return getMemoryStore().payouts.filter((p) =>
+    !shopId || shopId === "all" ? true : p.shopId === shopId
+  );
+}
+
+export async function getVendorLedgerSummary(shopId: string): Promise<{
+  settledGross: number;
+  commissionDeducted: number;
+  alreadyWithdrawn: number;
+  availableBalance: number;
+}> {
+  const [orders, shops, payouts] = await Promise.all([
+    listOrders({ shopId: shopId === "all" ? undefined : shopId }),
+    listShops(),
+    listPayoutRequests(shopId),
+  ]);
+
+  const shopMap = new Map(shops.map((s) => [s.id, s]));
+  let settledGross = 0;
+  let commissionDeducted = 0;
+
+  for (const ord of orders) {
+    if (ord.status === "cancelled" || ord.paymentStatus !== "paid") continue;
+    const commPct = shopMap.get(ord.shopId)?.commissionPct ?? 8;
+    settledGross += ord.subtotal;
+    commissionDeducted += Math.round(ord.subtotal * (commPct / 100));
+  }
+
+  const alreadyWithdrawn = payouts.reduce((sum, p) => sum + p.amount, 0);
+  const availableBalance = Math.max(0, settledGross - commissionDeducted - alreadyWithdrawn);
+
+  return { settledGross, commissionDeducted, alreadyWithdrawn, availableBalance };
+}
+
+export async function createPayoutRequest(input: {
+  shopId: string;
+  shopName: string;
+  amount: number;
+  destination: string;
+}): Promise<{ ok: true; payout: PayoutRequestDTO } | { ok: false; error: string }> {
+  const ledger = await getVendorLedgerSummary(input.shopId);
+  if (input.amount <= 0) {
+    return { ok: false, error: "Withdrawal amount must be positive." };
+  }
+  if (input.amount > ledger.availableBalance) {
+    return {
+      ok: false,
+      error: `Requested ₹${input.amount} exceeds available balance ₹${ledger.availableBalance}.`,
+    };
+  }
+
+  const payout: PayoutRequestDTO = {
+    id: `payreq-${Date.now()}`,
+    shopId: input.shopId,
+    shopName: input.shopName,
+    amount: Math.round(input.amount),
+    destination: input.destination.trim(),
+    status: "pending",
+    createdAt: new Date().toISOString(),
+  };
+
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    await pool.query(
+      `INSERT INTO payout_requests (id, shop_id, shop_name, amount, destination, status)
+       VALUES ($1,$2,$3,$4,$5,$6)`,
+      [
+        payout.id,
+        payout.shopId,
+        payout.shopName,
+        payout.amount,
+        payout.destination,
+        payout.status,
+      ]
+    );
+  } else {
+    getMemoryStore().payouts.unshift(payout);
+  }
+
+  await appendAuditLog({
+    actorRole: "vendor",
+    actorName: input.shopName,
+    action: "PAYOUT_REQUESTED",
+    targetId: payout.id,
+    details: `Requested ₹${payout.amount} to ${payout.destination}`,
+  });
+
+  return { ok: true, payout };
+}
+
+// ==========================================
+// 3. ADMIN CONTROL CENTER FUNCTIONS
+// ==========================================
+
+export async function listAllUsers(): Promise<UserProfileDTO[]> {
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    const { rows } = await pool.query("SELECT * FROM users ORDER BY created_at DESC");
+    if (rows.length > 0) {
+      return rows.map((r) => ({
+        id: String(r.id),
+        name: String(r.name),
+        email: String(r.email),
+        phone: String(r.phone ?? ""),
+        role: r.role as UserRole,
+        savedAddress: String(r.saved_address ?? ""),
+        dietaryPreference:
+          (r.dietary_preference as UserProfileDTO["dietaryPreference"]) ?? "all",
+        loyaltyPoints: Number(r.loyalty_points ?? 0),
+        isBanned: Boolean(r.is_banned),
+        shopId: r.shop_id ? String(r.shop_id) : undefined,
+        createdAt: new Date(String(r.created_at)).toISOString(),
+      }));
+    }
+  }
+  return getMemoryStore().users;
+}
+
+export async function toggleUserBan(
+  userId: string,
+  isBanned: boolean,
+  actorName: string
+): Promise<void> {
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    await pool.query("UPDATE users SET is_banned = $2 WHERE id = $1", [userId, isBanned]);
+  } else {
+    const u = getMemoryStore().users.find((x) => x.id === userId);
+    if (u) u.isBanned = isBanned;
+  }
+  await appendAuditLog({
+    actorRole: "super-admin",
+    actorName,
+    action: isBanned ? "USER_BANNED" : "USER_UNBANNED",
+    targetId: userId,
+    details: isBanned ? "Suspended account access" : "Restored account access",
+  });
+}
+
+export async function updateVendorVerification(
+  shopId: string,
+  status: VerificationStatus,
+  actorName: string
+): Promise<ShopDTO | null> {
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    const { rows } = await pool.query(
+      "UPDATE shops SET verification_status = $2, is_open = $3 WHERE id = $1 RETURNING *",
+      [shopId, status, status === "verified"]
+    );
+    await appendAuditLog({
+      actorRole: "super-admin",
+      actorName,
+      action: "VENDOR_VERIFICATION_UPDATED",
+      targetId: shopId,
+      details: `Set verificationStatus = ${status}`,
+    });
+    if (!rows[0]) return null;
+    const r = rows[0];
+    return {
+      id: String(r.id),
+      parkId: String(r.park_id),
+      stallNumber: String(r.stall_number),
+      name: String(r.name),
+      cuisine: String(r.cuisine),
+      tagline: String(r.tagline ?? ""),
+      isVegOnly: Boolean(r.is_veg_only),
+      isOpen: Boolean(r.is_open),
+      rushMinutesOffset: Number(r.rush_minutes_offset ?? 0),
+      rating: Number(r.rating ?? 4.6),
+      commissionPct: Number(r.commission_pct ?? 8),
+      verificationStatus: status,
+    };
+  }
+
+  const shop = getMemoryStore().shops.find((s) => s.id === shopId);
+  if (!shop) return null;
+  shop.verificationStatus = status;
+  shop.isOpen = status === "verified";
+  await appendAuditLog({
+    actorRole: "super-admin",
+    actorName,
+    action: "VENDOR_VERIFICATION_UPDATED",
+    targetId: shopId,
+    details: `Set verificationStatus = ${status}`,
+  });
+  return { ...shop };
+}
+
+export async function moderateReview(
+  reviewId: string,
+  action: "approve" | "hide",
+  actorName: string
+): Promise<void> {
+  const isHidden = action === "hide";
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    await pool.query(
+      "UPDATE reviews SET is_hidden = $2, is_flagged = FALSE WHERE id = $1",
+      [reviewId, isHidden]
+    );
+  } else {
+    const rev = getMemoryStore().reviews.find((r) => r.id === reviewId);
+    if (rev) {
+      rev.isHidden = isHidden;
+      rev.isFlagged = false;
+    }
+  }
+  await appendAuditLog({
+    actorRole: "super-admin",
+    actorName,
+    action: action === "hide" ? "REVIEW_HIDDEN" : "REVIEW_APPROVED",
+    targetId: reviewId,
+    details: `Moderation action: ${action}`,
+  });
+}
+
+export async function getPlatformSettings(): Promise<PlatformSettingsDTO> {
+  const mem = getMemoryStore();
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    const { rows } = await pool.query(
+      "SELECT platform_fee_pct FROM food_parks WHERE id = $1 LIMIT 1",
+      [DEFAULT_PARK_ID]
+    );
+    if (rows[0]) {
+      return {
+        ...mem.settings,
+        platformFeePct: Number(rows[0].platform_fee_pct ?? 2.5),
+      };
+    }
+  }
+  return { ...mem.settings };
+}
+
+export async function updatePlatformSettings(
+  patch: Partial<PlatformSettingsDTO>,
+  actorName: string
+): Promise<PlatformSettingsDTO> {
+  const mem = getMemoryStore();
+  mem.settings = { ...mem.settings, ...patch };
+  const pool = await ensureSupabasePool();
+  if (pool && typeof patch.platformFeePct === "number") {
+    await pool.query("UPDATE food_parks SET platform_fee_pct = $2 WHERE id = $1", [
+      DEFAULT_PARK_ID,
+      patch.platformFeePct,
+    ]);
+  }
+  await appendAuditLog({
+    actorRole: "super-admin",
+    actorName,
+    action: "PLATFORM_SETTINGS_UPDATED",
+    targetId: DEFAULT_PARK_ID,
+    details: JSON.stringify(patch),
+  });
+  return { ...mem.settings };
+}
+
+export async function listAuditLogs(): Promise<AuditLogDTO[]> {
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    const { rows } = await pool.query(
+      "SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 50"
+    );
+    if (rows.length > 0) {
+      return rows.map((r) => ({
+        id: String(r.id),
+        actorRole: r.actor_role as UserRole,
+        actorName: String(r.actor_name),
+        action: String(r.action),
+        targetId: String(r.target_id),
+        details: String(r.details),
+        createdAt: new Date(String(r.created_at)).toISOString(),
+      }));
+    }
+  }
+  return getMemoryStore().auditLogs;
+}
+
+export async function exportDatabaseSnapshot(actorName: string) {
+  const [shops, products, orders, reviews, coupons, payouts, settings] =
+    await Promise.all([
+      listShops(),
+      listProducts({ includeUnavailable: true }),
+      listOrders(),
+      listReviews(true),
+      listCoupons(),
+      listPayoutRequests(),
+      getPlatformSettings(),
+    ]);
+
+  const timestamp = new Date().toISOString();
+  getMemoryStore().settings.lastBackupAt = timestamp;
+  await appendAuditLog({
+    actorRole: "super-admin",
+    actorName,
+    action: "DB_BACKUP_EXPORTED",
+    targetId: DEFAULT_PARK_ID,
+    details: `Exported ${shops.length} stalls, ${products.length} products, ${orders.length} orders`,
+  });
+
+  return {
+    version: "manomay-backup-v1",
+    exportedAt: timestamp,
+    counts: {
+      shops: shops.length,
+      products: products.length,
+      orders: orders.length,
+      reviews: reviews.length,
+      coupons: coupons.length,
+      payouts: payouts.length,
+    },
+    data: { shops, products, orders, reviews, coupons, payouts, settings },
+  };
+}

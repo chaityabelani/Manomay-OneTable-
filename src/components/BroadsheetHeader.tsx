@@ -20,9 +20,11 @@ export function BroadsheetHeader() {
 
   const navLinks = [
     { href: `/menu?table=${encodeURIComponent(tableNumber.replace("TBL-", ""))}`, label: "Menu", match: "/menu" },
-    { href: "/vendor", label: "Vendor KDS", match: "/vendor" },
+    { href: "/dashboard", label: "Dashboard", match: "/dashboard" },
+    { href: "/vendor", label: "Vendor Portal", match: "/vendor" },
     { href: "/park/park-indiranagar-01/board", label: "TV Board", match: "/board" },
-    { href: "/admin", label: "Park Admin", match: "/admin" },
+    { href: "/admin", label: "Admin", match: "/admin" },
+    { href: "/login", label: "Roles", match: "/login" },
   ];
 
   return (
@@ -84,13 +86,19 @@ export function BroadsheetHeader() {
             </Link>
           </nav>
 
-          {/* Compact Mobile KDS Switcher only when needed */}
+          {/* Compact Mobile Role Gate Switcher */}
           <div className="flex md:hidden items-center gap-2">
             <Link
-              href="/vendor"
+              href="/dashboard"
+              className="mono-num text-[11px] font-medium text-[#1E1B18] border border-[#EAE4DA] bg-[#FFFFFF] px-2.5 py-1 rounded-[4px]"
+            >
+              Account
+            </Link>
+            <Link
+              href="/login"
               className="mono-num text-[11px] font-medium text-[#6B645C] border border-[#EAE4DA] bg-[#FFFFFF] px-2.5 py-1 rounded-[4px]"
             >
-              KDS
+              Roles
             </Link>
           </div>
         </div>
