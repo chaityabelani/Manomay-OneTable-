@@ -8,7 +8,14 @@ function getJwtSecret(): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
-const PUBLIC_PATHS = ["/", "/login"];
+const PUBLIC_PATHS = [
+  "/",
+  "/login",
+  "/login/consumer",
+  "/login/vendor",
+  "/signup/consumer",
+  "/signup/vendor",
+];
 
 const ROLE_RULES: Array<{ prefix: string; allowedRoles: string[] }> = [
   { prefix: "/dashboard", allowedRoles: ["customer"] },

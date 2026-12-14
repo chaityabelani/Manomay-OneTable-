@@ -52,6 +52,7 @@ export interface ProductDTO {
   isJainAvailable?: boolean;
   modifiers?: ProductModifier[];
   tags?: string[];
+  imageUrl?: string;
   verifiedByVendor: boolean;
   isFlagged?: boolean;
   isHidden?: boolean;

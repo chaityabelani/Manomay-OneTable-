@@ -18,6 +18,7 @@ const CreateProductSchema = z.object({
   stockCount: z.number().int().nonnegative().optional(),
   isVeg: z.boolean(),
   estimatedPrepMinutes: z.number().int().min(1).max(60).optional(),
+  imageUrl: z.string().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -56,6 +57,7 @@ export async function PATCH(req: NextRequest) {
     category: body.category,
     isVeg: typeof body.isVeg === "boolean" ? body.isVeg : undefined,
     isAvailable: typeof body.isAvailable === "boolean" ? body.isAvailable : undefined,
+    imageUrl: typeof body.imageUrl === "string" ? body.imageUrl : undefined,
   });
 
   if (!updated) {

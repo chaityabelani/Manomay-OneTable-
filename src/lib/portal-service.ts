@@ -350,7 +350,9 @@ export async function createVendorProduct(input: {
   stockCount?: number;
   isVeg: boolean;
   estimatedPrepMinutes?: number;
+  imageUrl?: string;
 }): Promise<ProductDTO> {
+  const cleanImageUrl = input.imageUrl?.trim() || undefined;
   const product: ProductDTO = {
     id: `prod-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
     parkId: DEFAULT_PARK_ID,
@@ -367,6 +369,7 @@ export async function createVendorProduct(input: {
     isJainAvailable: false,
     modifiers: [],
     tags: [input.category.toLowerCase(), input.isVeg ? "veg" : "non-veg"],
+    imageUrl: cleanImageUrl,
     verifiedByVendor: true,
     isFlagged: false,
     isHidden: false,
@@ -375,8 +378,8 @@ export async function createVendorProduct(input: {
   const pool = await ensureSupabasePool();
   if (pool) {
     await pool.query(
-      `INSERT INTO products (id, park_id, shop_id, name, description, category, price, stock_count, is_veg, is_available, estimated_prep_minutes, spice_level, is_jain_available, modifiers, tags, verified_by_vendor)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15::jsonb,$16)`,
+      `INSERT INTO products (id, park_id, shop_id, name, description, category, price, stock_count, is_veg, is_available, estimated_prep_minutes, spice_level, is_jain_available, modifiers, tags, image_url, verified_by_vendor)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15::jsonb,$16,$17)`,
       [
         product.id,
         product.parkId,
@@ -393,6 +396,7 @@ export async function createVendorProduct(input: {
         false,
         "[]",
         JSON.stringify(product.tags ?? []),
+        cleanImageUrl ?? "",
         true,
       ]
     );
@@ -404,7 +408,7 @@ export async function createVendorProduct(input: {
 
 export async function updateVendorProduct(
   productId: string,
-  patch: Partial<Pick<ProductDTO, "name" | "price" | "stockCount" | "category" | "isVeg" | "isAvailable">>
+  patch: Partial<Pick<ProductDTO, "name" | "price" | "stockCount" | "category" | "isVeg" | "isAvailable" | "imageUrl">>
 ): Promise<ProductDTO | null> {
   const pool = await ensureSupabasePool();
   if (pool) {
@@ -414,7 +418,7 @@ export async function updateVendorProduct(
     if (!existing) return null;
     const next = { ...existing, ...patch };
     await pool.query(
-      `UPDATE products SET name = $2, price = $3, stock_count = $4, category = $5, is_veg = $6, is_available = $7 WHERE id = $1`,
+      `UPDATE products SET name = $2, price = $3, stock_count = $4, category = $5, is_veg = $6, is_available = $7, image_url = $8 WHERE id = $1`,
       [
         productId,
         next.name,
@@ -423,6 +427,7 @@ export async function updateVendorProduct(
         next.category,
         next.isVeg,
         next.isAvailable,
+        next.imageUrl ?? "",
       ]
     );
     return next;

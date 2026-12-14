@@ -1,20 +1,28 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { FALLBACK_DISH_IMAGE, getDishImageUrl } from "@/lib/food-images";
 
 interface FoodThumbnailProps {
   productId: string;
   alt: string;
+  imageUrl?: string;
   size?: "sm" | "md";
 }
 
 export function FoodThumbnail({
   productId,
   alt,
+  imageUrl,
   size = "md",
 }: FoodThumbnailProps) {
-  const [src, setSrc] = useState(() => getDishImageUrl(productId));
+  const resolved = imageUrl?.trim() || getDishImageUrl(productId);
+  const [src, setSrc] = useState(resolved);
+
+  useEffect(() => {
+    setSrc(imageUrl?.trim() || getDishImageUrl(productId));
+  }, [imageUrl, productId]);
+
   const dims = size === "sm" ? "h-10 w-10" : "h-12 w-12 sm:h-14 sm:w-14";
 
   return (

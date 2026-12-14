@@ -92,7 +92,11 @@ const DishCard = memo(function DishCard({
         </div>
 
         <div className="mt-2.5 flex items-start gap-3">
-          <FoodThumbnail productId={product.id} alt={product.name} />
+          <FoodThumbnail
+            productId={product.id}
+            imageUrl={product.imageUrl}
+            alt={product.name}
+          />
           <div className="min-w-0 flex-1">
             <div className="flex items-start gap-2">
               <div className="pt-1">

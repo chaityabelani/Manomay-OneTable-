@@ -332,6 +332,28 @@ export function LoginView() {
               <ArrowRight className="h-4 w-4" />
             </button>
           </form>
+
+          {selectedRole !== "super-admin" && (
+            <div className="pt-4 border-t border-[#EAE4DA] flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B645C]">
+              <span>
+                New {activeConfig.label.toLowerCase()}?
+              </span>
+              <div className="flex items-center gap-3 mono-num font-semibold">
+                <Link
+                  href={selectedRole === "vendor" ? "/signup/vendor" : "/signup/consumer"}
+                  className="text-[#C84B31] hover:underline"
+                >
+                  Create {activeConfig.label} Account →
+                </Link>
+                <Link
+                  href={selectedRole === "vendor" ? "/login/vendor" : "/login/consumer"}
+                  className="text-[#1E1B18] hover:underline"
+                >
+                  Dedicated Portal
+                </Link>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </main>

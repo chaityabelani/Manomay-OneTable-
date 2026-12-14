@@ -56,6 +56,7 @@ export interface MemoryStore {
   payouts: PayoutRequestDTO[];
   auditLogs: AuditLogDTO[];
   settings: PlatformSettingsDTO;
+  passwordHashes: Record<string, string>;
   receiptSeq: number;
 }
 
@@ -86,6 +87,7 @@ export function getMemoryStore(): MemoryStore {
         loyaltyPointsPer100Inr: 10,
         maintenanceMode: false,
       },
+      passwordHashes: {},
       receiptSeq: 411,
     };
   }
@@ -325,6 +327,7 @@ function rowToProduct(r: Record<string, unknown>): ProductDTO {
     isJainAvailable: Boolean(r.is_jain_available),
     modifiers: Array.isArray(r.modifiers) ? (r.modifiers as ProductDTO["modifiers"]) : [],
     tags: Array.isArray(r.tags) ? (r.tags as string[]) : [],
+    imageUrl: r.image_url ? String(r.image_url) : undefined,
     verifiedByVendor: Boolean(r.verified_by_vendor ?? true),
     isFlagged: Boolean(r.is_flagged ?? false),
     isHidden: Boolean(r.is_hidden ?? false),

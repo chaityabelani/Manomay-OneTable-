@@ -60,10 +60,14 @@ export default function VendorPortalPage() {
 
   // Add Product form
   const [newName, setNewName] = useState("");
+  const [newDescription, setNewDescription] = useState("");
   const [newCategory, setNewCategory] = useState("");
   const [newPrice, setNewPrice] = useState("");
   const [newStock, setNewStock] = useState("");
   const [newIsVeg, setNewIsVeg] = useState(true);
+  const [newImageFile, setNewImageFile] = useState<File | null>(null);
+  const [newImagePreview, setNewImagePreview] = useState<string | null>(null);
+  const [uploadingDish, setUploadingDish] = useState(false);
 
   // Bulk CSV text
   const [bulkCsv, setBulkCsv] = useState("");
@@ -242,25 +246,69 @@ export default function VendorPortalPage() {
     if (res.ok) loadData(selectedShopId);
   };
 
+  const handleDishFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] ?? null;
+    if (newImagePreview) {
+      URL.revokeObjectURL(newImagePreview);
+    }
+    setNewImageFile(file);
+    setNewImagePreview(file ? URL.createObjectURL(file) : null);
+  };
+
   const handleAddProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim()) return;
-    const res = await fetch("/api/vendor/products", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        shopId: effectiveShopId,
-        name: newName,
-        category: newCategory,
-        price: Number(newPrice) || 100,
-        stockCount: Number(newStock) || 30,
-        isVeg: newIsVeg,
-      }),
-    });
-    if (res.ok) {
-      setNewName("");
-      setNotice("Dish added to stall inventory.");
-      loadData(selectedShopId);
+    if (!newName.trim() || uploadingDish) return;
+    setUploadingDish(true);
+    setNotice(null);
+
+    try {
+      let uploadedImageUrl: string | undefined;
+      if (newImageFile) {
+        const fd = new FormData();
+        fd.append("file", newImageFile);
+        const upRes = await fetch("/api/vendor/upload", {
+          method: "POST",
+          body: fd,
+        });
+        const upData = await upRes.json();
+        if (!upRes.ok) {
+          setNotice(upData.error || "Failed to upload dish image.");
+          return;
+        }
+        uploadedImageUrl = upData.imageUrl;
+      }
+
+      const res = await fetch("/api/vendor/products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          shopId: effectiveShopId,
+          name: newName,
+          description: newDescription.trim() || undefined,
+          category: newCategory.trim() || "Specials",
+          price: Number(newPrice) || 100,
+          stockCount: Number(newStock) || 30,
+          isVeg: newIsVeg,
+          imageUrl: uploadedImageUrl,
+        }),
+      });
+      if (res.ok) {
+        setNewName("");
+        setNewDescription("");
+        setNewCategory("");
+        setNewPrice("");
+        setNewStock("");
+        if (newImagePreview) URL.revokeObjectURL(newImagePreview);
+        setNewImageFile(null);
+        setNewImagePreview(null);
+        setNotice("Dish & photo published to stall menu.");
+        loadData(selectedShopId);
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        setNotice(errData.error || "Unable to add dish.");
+      }
+    } finally {
+      setUploadingDish(false);
     }
   };
 
@@ -694,7 +742,7 @@ export default function VendorPortalPage() {
               >
                 <h2 className="font-serif text-xl font-bold flex items-center gap-2">
                   <Plus className="h-4 w-4 text-[#C84B31]" />
-                  <span>Add Product to {effectiveShopId}</span>
+                  <span>Add New Dish to {effectiveShopId}</span>
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5 text-xs">
                   <input
@@ -714,6 +762,7 @@ export default function VendorPortalPage() {
                   />
                   <input
                     type="number"
+                    min={1}
                     value={newPrice}
                     onChange={(e) => setNewPrice(e.target.value)}
                     placeholder="Price ₹"
@@ -721,11 +770,41 @@ export default function VendorPortalPage() {
                   />
                   <input
                     type="number"
+                    min={0}
                     value={newStock}
                     onChange={(e) => setNewStock(e.target.value)}
                     placeholder="Stock"
                     className="mono-num rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 py-2"
                   />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 text-xs items-center">
+                  <input
+                    type="text"
+                    value={newDescription}
+                    onChange={(e) => setNewDescription(e.target.value)}
+                    placeholder="Dish description & key ingredients"
+                    className="sm:col-span-7 rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 py-2"
+                  />
+                  <div className="sm:col-span-5 flex items-center gap-3">
+                    <label className="flex-1 cursor-pointer rounded-[4px] border border-dashed border-[#1E1B18] bg-[#FAF8F4] px-3 py-2 text-[11px] mono-num text-[#6B645C] hover:border-[#C84B31]">
+                      <span>
+                        {newImageFile ? newImageFile.name : "Upload Dish Photo (JPG/PNG/WEBP)"}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={handleDishFileChange}
+                        className="sr-only"
+                      />
+                    </label>
+                    {newImagePreview && (
+                      <img
+                        src={newImagePreview}
+                        alt="New dish preview"
+                        className="h-10 w-10 rounded-[4px] border border-[#1E1B18] object-cover shrink-0"
+                      />
+                    )}
+                  </div>
                 </div>
                 <div className="flex items-center justify-between pt-1">
                   <button
@@ -737,9 +816,10 @@ export default function VendorPortalPage() {
                   </button>
                   <button
                     type="submit"
-                    className="stamp-btn bg-[#C84B31] text-[#FFFFFF] px-4 py-2 text-xs font-semibold"
+                    disabled={uploadingDish}
+                    className="stamp-btn bg-[#C84B31] text-[#FFFFFF] px-4 py-2 text-xs font-semibold disabled:opacity-60"
                   >
-                    + Add Product
+                    {uploadingDish ? "Uploading & Publishing..." : "+ Add Dish"}
                   </button>
                 </div>
               </form>
@@ -788,7 +868,13 @@ export default function VendorPortalPage() {
                     {products.map((prod) => (
                       <tr key={prod.id}>
                         <td className="p-3">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <FoodThumbnail
+                              productId={prod.id}
+                              imageUrl={prod.imageUrl}
+                              alt={prod.name}
+                              size="sm"
+                            />
                             <DietMark isVeg={prod.isVeg} size="sm" />
                             <span className="font-semibold">{prod.name}</span>
                           </div>
