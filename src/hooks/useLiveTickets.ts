@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useCartStore } from "@/store/useCartStore";
 import type { OrderDTO, OrderGroupDTO, OrderStatus } from "@/types/manomay";
 
 export const STATUS_DISPLAY: Record<OrderStatus, string> = {
@@ -11,61 +12,106 @@ export const STATUS_DISPLAY: Record<OrderStatus, string> = {
   cancelled: "Cancelled",
 };
 
+const NEXT_STAGE: Partial<Record<OrderStatus, OrderStatus>> = {
+  placed: "preparing",
+  preparing: "ready",
+  ready: "delivered",
+};
+
 interface UseLiveTicketsOptions {
   groupId?: string | null;
   tableNumber?: string | null;
 }
 
 export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) {
+  const lastOrderGroup = useCartStore((s) => s.lastOrderGroup);
+  const storeTable = useCartStore((s) => s.tableNumber);
+  const updateLocalOrderStatus = useCartStore((s) => s.updateLocalOrderStatus);
+
   const [group, setGroup] = useState<OrderGroupDTO | null>(null);
   const [orders, setOrders] = useState<OrderDTO[]>([]);
   const [loading, setLoading] = useState(true);
-  const [connectionMode, setConnectionMode] = useState<"live" | "polling">("live");
+  const [connectionMode, setConnectionMode] = useState<"live" | "sync">("live");
+  const [usingLocalFallback, setUsingLocalFallback] = useState(false);
+
+  const initialLoadedRef = useRef(false);
 
   const refresh = useCallback(async () => {
-    setLoading(true);
+    if (!initialLoadedRef.current) {
+      setLoading(true);
+    }
+
     try {
-      if (groupId && !tableNumber) {
+      const targetGroupId = groupId || (!tableNumber ? lastOrderGroup?.id : null);
+      if (targetGroupId && !tableNumber) {
         const res = await fetch(
-          `/api/orders?groupId=${encodeURIComponent(groupId)}`
+          `/api/orders?groupId=${encodeURIComponent(targetGroupId)}`
         );
         if (res.ok) {
           const data = await res.json();
-          setGroup(data.group ?? null);
-          setOrders(data.group?.orders ?? []);
+          if (data.group) {
+            setGroup(data.group);
+            setOrders(data.group.orders ?? []);
+            setUsingLocalFallback(false);
+            initialLoadedRef.current = true;
+            setLoading(false);
+            return;
+          }
+        }
+      }
+
+      const tbl = tableNumber || storeTable || "TBL-08";
+      const res = await fetch(`/api/orders?table=${encodeURIComponent(tbl)}`);
+      let serverOrders: OrderDTO[] = [];
+      if (res.ok) {
+        const data = await res.json();
+        serverOrders = data.orders ?? [];
+      }
+
+      // If running in Vercel demo-memory across lambdas, merge local lastOrderGroup
+      const matchingLocalGroup =
+        lastOrderGroup &&
+        (lastOrderGroup.id === targetGroupId ||
+          lastOrderGroup.tableNumber === tbl)
+          ? lastOrderGroup
+          : null;
+
+      if (matchingLocalGroup) {
+        const serverIds = new Set(serverOrders.map((o) => o.id));
+        const localOnly = (matchingLocalGroup.orders ?? []).filter(
+          (o) => !serverIds.has(o.id)
+        );
+        if (localOnly.length > 0) {
+          setGroup(matchingLocalGroup);
+          setOrders([...localOnly, ...serverOrders]);
+          setUsingLocalFallback(true);
+          initialLoadedRef.current = true;
+          setLoading(false);
           return;
         }
       }
 
-      const tbl = tableNumber || "TBL-08";
-      const res = await fetch(`/api/orders?table=${encodeURIComponent(tbl)}`);
-      if (res.ok) {
-        const data = await res.json();
-        setOrders(data.orders ?? []);
+      if (matchingLocalGroup && !group) {
+        setGroup(matchingLocalGroup);
       }
+      setOrders(serverOrders);
+      setUsingLocalFallback(false);
+      initialLoadedRef.current = true;
     } finally {
       setLoading(false);
     }
-  }, [groupId, tableNumber]);
+  }, [groupId, tableNumber, lastOrderGroup, storeTable, group]);
 
   useEffect(() => {
     let active = true;
     refresh();
 
-    const streamUrl = tableNumber
-      ? `/api/events/stream?table=${encodeURIComponent(tableNumber)}`
-      : "/api/events/stream";
-
+    const effectiveTable = tableNumber || storeTable || "TBL-08";
+    const streamUrl = `/api/events/stream?table=${encodeURIComponent(effectiveTable)}`;
     const es = new EventSource(streamUrl);
-    let pollTimer: ReturnType<typeof setInterval> | null = null;
 
     es.onopen = () => {
-      if (!active) return;
-      setConnectionMode("live");
-      if (pollTimer) {
-        clearInterval(pollTimer);
-        pollTimer = null;
-      }
+      if (active) setConnectionMode("live");
     };
 
     es.onmessage = (event) => {
@@ -81,7 +127,6 @@ export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) 
           setOrders((prev) => {
             const exists = prev.some((o) => o.id === orderId);
             if (!exists) {
-              // New order pushed — re-hydrate full DTO list
               refresh();
               return prev;
             }
@@ -93,18 +138,16 @@ export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) 
           });
         }
       } catch {
-        // Ignore heartbeat keepalive
+        // Ignore heartbeat
       }
     };
 
-    // Automatic long-polling fallback if SSE drops across serverless instances
     es.onerror = () => {
-      if (!active) return;
-      setConnectionMode("polling");
-      if (!pollTimer) {
-        pollTimer = setInterval(refresh, 4000);
-      }
+      if (active) setConnectionMode("sync");
     };
+
+    // Always run a lightweight 4s cross-lambda sync alongside SSE
+    const syncTimer = setInterval(refresh, 4000);
 
     const onVisible = () => {
       if (document.visibilityState === "visible") {
@@ -116,10 +159,33 @@ export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) 
     return () => {
       active = false;
       es.close();
-      if (pollTimer) clearInterval(pollTimer);
+      clearInterval(syncTimer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [refresh, tableNumber]);
+  }, [refresh, tableNumber, storeTable]);
 
-  return { group, orders, loading, connectionMode, refresh };
+  const advanceDemoStage = (orderId: string) => {
+    const target = orders.find((o) => o.id === orderId);
+    if (!target) return;
+    const next = NEXT_STAGE[target.status];
+    if (!next) return;
+
+    const nowIso = new Date().toISOString();
+    setOrders((prev) =>
+      prev.map((o) =>
+        o.id === orderId ? { ...o, status: next, updatedAt: nowIso } : o
+      )
+    );
+    updateLocalOrderStatus(orderId, next);
+  };
+
+  return {
+    group,
+    orders,
+    loading,
+    connectionMode,
+    usingLocalFallback,
+    refresh,
+    advanceDemoStage,
+  };
 }

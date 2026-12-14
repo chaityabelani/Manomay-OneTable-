@@ -86,7 +86,7 @@ export default function CheckoutPage() {
         return;
       }
 
-      setLastOrder(res.group.id, res.group.receiptCode);
+      setLastOrder(res.group.id, res.group.receiptCode, res.group);
       clearCart();
       router.push(`/confirmation?groupId=${encodeURIComponent(res.group.id)}`);
     });

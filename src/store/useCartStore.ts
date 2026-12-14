@@ -2,7 +2,14 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { PickupMode, ProductDTO, SettlementMode, ShopDTO } from "@/types/manomay";
+import type {
+  OrderGroupDTO,
+  OrderStatus,
+  PickupMode,
+  ProductDTO,
+  SettlementMode,
+  ShopDTO,
+} from "@/types/manomay";
 
 export interface CartItem {
   lineKey: string;
@@ -39,6 +46,7 @@ interface CartState {
   items: CartItem[];
   lastReceiptCode?: string;
   lastGroupId?: string;
+  lastOrderGroup?: OrderGroupDTO;
   setTableContext: (ctx: {
     parkId?: string;
     tableNumber: string;
@@ -56,7 +64,8 @@ interface CartState {
   updateQuantity: (lineKey: string, delta: number) => void;
   removeItem: (lineKey: string) => void;
   clearCart: () => void;
-  setLastOrder: (groupId: string, receiptCode: string) => void;
+  setLastOrder: (groupId: string, receiptCode: string, group?: OrderGroupDTO) => void;
+  updateLocalOrderStatus: (orderId: string, status: OrderStatus) => void;
   getItemsByShop: () => ShopCartGroup[];
   getTotalItems: () => number;
   getSubtotal: () => number;
@@ -75,6 +84,7 @@ export const useCartStore = create<CartState>()(
       items: [],
       lastReceiptCode: undefined,
       lastGroupId: undefined,
+      lastOrderGroup: undefined,
 
       setTableContext: (ctx) =>
         set((state) => ({
@@ -139,8 +149,28 @@ export const useCartStore = create<CartState>()(
 
       clearCart: () => set({ items: [] }),
 
-      setLastOrder: (groupId, receiptCode) =>
-        set({ lastGroupId: groupId, lastReceiptCode: receiptCode }),
+      setLastOrder: (groupId, receiptCode, group) =>
+        set({
+          lastGroupId: groupId,
+          lastReceiptCode: receiptCode,
+          lastOrderGroup: group,
+        }),
+
+      updateLocalOrderStatus: (orderId, status) =>
+        set((state) => {
+          if (!state.lastOrderGroup?.orders) return state;
+          const nowIso = new Date().toISOString();
+          return {
+            lastOrderGroup: {
+              ...state.lastOrderGroup,
+              orders: state.lastOrderGroup.orders.map((ord) =>
+                ord.id === orderId
+                  ? { ...ord, status, updatedAt: nowIso }
+                  : ord
+              ),
+            },
+          };
+        }),
 
       getItemsByShop: () => {
         const map = new Map<string, ShopCartGroup>();

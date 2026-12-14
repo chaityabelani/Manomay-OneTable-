@@ -94,6 +94,7 @@ export function getMemoryStore(): MemoryStore {
 
 let pgSeedPromise: Promise<Pool | null> | null = null;
 let lastSupabaseError: string | null = null;
+let pgRetryAfter = 0;
 
 export function getLastSupabaseError(): string | null {
   return lastSupabaseError;
@@ -104,6 +105,7 @@ export async function ensureSupabasePool(): Promise<Pool | null> {
   if (!pool) return null;
 
   if (global._pgSchemaReady) return pool;
+  if (Date.now() < pgRetryAfter) return null;
 
   if (!pgSeedPromise) {
     pgSeedPromise = (async () => {
@@ -261,6 +263,7 @@ export async function ensureSupabasePool(): Promise<Pool | null> {
           }
         }
         pgSeedPromise = null;
+        pgRetryAfter = Date.now() + 60_000;
         lastSupabaseError = err instanceof Error ? err.message : String(err);
         console.error("[Manomay Supabase] Connection/seed error, falling back safely:", lastSupabaseError);
         return null;
