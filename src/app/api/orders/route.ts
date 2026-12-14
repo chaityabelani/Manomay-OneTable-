@@ -12,6 +12,10 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
+  const auth = await requireRole(["customer", "vendor", "super-admin"]);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
   const { searchParams } = req.nextUrl;
   const groupId = searchParams.get("groupId");
   const shopId = searchParams.get("shopId") || undefined;
@@ -66,6 +70,10 @@ export async function PATCH(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireRole(["customer", "super-admin"]);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
   try {
     const body = await req.json();
     const group = await createSplitOrderGroup({

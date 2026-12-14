@@ -8,16 +8,25 @@ function getJwtSecret(): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
-const ROUTE_RULES: Array<{ prefix: string; requiredRole: string }> = [
-  { prefix: "/dashboard", requiredRole: "customer" },
-  { prefix: "/vendor", requiredRole: "vendor" },
-  { prefix: "/admin", requiredRole: "super-admin" },
+const PUBLIC_PATHS = ["/", "/login"];
+
+const ROLE_RULES: Array<{ prefix: string; allowedRoles: string[] }> = [
+  { prefix: "/dashboard", allowedRoles: ["customer"] },
+  { prefix: "/menu", allowedRoles: ["customer", "super-admin"] },
+  { prefix: "/shop", allowedRoles: ["customer", "super-admin"] },
+  { prefix: "/cart", allowedRoles: ["customer", "super-admin"] },
+  { prefix: "/checkout", allowedRoles: ["customer", "super-admin"] },
+  { prefix: "/confirmation", allowedRoles: ["customer", "super-admin"] },
+  { prefix: "/vendor", allowedRoles: ["vendor"] },
+  { prefix: "/admin", allowedRoles: ["super-admin"] },
+  { prefix: "/park", allowedRoles: ["customer", "vendor", "super-admin"] },
+  { prefix: "/home", allowedRoles: ["customer", "vendor", "super-admin"] },
 ];
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
-  const matched = ROUTE_RULES.find((r) => pathname.startsWith(r.prefix));
-  if (!matched) {
+
+  if (PUBLIC_PATHS.includes(pathname)) {
     return NextResponse.next();
   }
 
@@ -33,20 +42,33 @@ export async function middleware(req: NextRequest) {
     }
   }
 
-  if (role === matched.requiredRole) {
-    return NextResponse.next();
+  // Require login for all application pages
+  if (!role) {
+    const loginUrl = req.nextUrl.clone();
+    loginUrl.pathname = "/";
+    loginUrl.searchParams.set("next", pathname);
+    const matched = ROLE_RULES.find((r) => pathname.startsWith(r.prefix));
+    if (matched) {
+      loginUrl.searchParams.set("required", matched.allowedRoles[0]);
+    }
+    return NextResponse.redirect(loginUrl);
   }
 
-  const loginUrl = req.nextUrl.clone();
-  loginUrl.pathname = "/login";
-  loginUrl.searchParams.set("required", matched.requiredRole);
-  loginUrl.searchParams.set("next", pathname);
-  if (role && role !== matched.requiredRole) {
+  const matched = ROLE_RULES.find((r) => pathname.startsWith(r.prefix));
+  if (matched && !matched.allowedRoles.includes(role)) {
+    const loginUrl = req.nextUrl.clone();
+    loginUrl.pathname = "/";
+    loginUrl.searchParams.set("required", matched.allowedRoles[0]);
     loginUrl.searchParams.set("denied", role);
+    loginUrl.searchParams.set("next", pathname);
+    return NextResponse.redirect(loginUrl);
   }
-  return NextResponse.redirect(loginUrl);
+
+  return NextResponse.next();
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/vendor/:path*", "/admin/:path*"],
+  matcher: [
+    "/((?!api|_next/static|_next/image|favicon.ico|.*\\..*).*)",
+  ],
 };

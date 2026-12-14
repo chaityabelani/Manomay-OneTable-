@@ -2,38 +2,81 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { ShieldCheck, ShoppingBag } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { Lock, LogOut, ShieldCheck, ShoppingBag } from "lucide-react";
 import { useCartStore } from "@/store/useCartStore";
+import type { UserRole } from "@/types/manomay";
 
 export function BroadsheetHeader() {
   const pathname = usePathname();
+  const router = useRouter();
   const tableNumber = useCartStore((s) => s.tableNumber);
   const sessionVerified = useCartStore((s) => s.sessionVerified);
   const totalItems = useCartStore((s) => s.getTotalItems());
   const subtotal = useCartStore((s) => s.getSubtotal());
+
   const [mounted, setMounted] = useState(false);
+  const [role, setRole] = useState<UserRole | null>(null);
+  const [userName, setUserName] = useState<string | null>(null);
 
   useEffect(() => {
     setMounted(true);
-  }, []);
+    fetch("/api/auth/role")
+      .then((r) => r.json())
+      .then((d) => {
+        setRole(d.session?.role ?? null);
+        setUserName(d.session?.name ?? null);
+      })
+      .catch(() => {});
+  }, [pathname]);
 
-  const navLinks = [
-    { href: `/menu?table=${encodeURIComponent(tableNumber.replace("TBL-", ""))}`, label: "Menu", match: "/menu" },
-    { href: "/dashboard", label: "Dashboard", match: "/dashboard" },
-    { href: "/vendor", label: "Vendor Portal", match: "/vendor" },
-    { href: "/park/park-indiranagar-01/board", label: "TV Board", match: "/board" },
-    { href: "/admin", label: "Admin", match: "/admin" },
-    { href: "/login", label: "Roles", match: "/login" },
-  ];
+  const handleSignOut = async () => {
+    await fetch("/api/auth/role", { method: "DELETE" });
+    setRole(null);
+    setUserName(null);
+    router.push("/");
+    router.refresh();
+  };
+
+  const isAuthScreen = pathname === "/" || pathname === "/login";
+  const isAuthenticated = Boolean(role);
+
+  const navLinks =
+    role === "customer"
+      ? [
+          { href: "/home", label: "Home", match: "/home" },
+          {
+            href: `/menu?table=${encodeURIComponent(tableNumber.replace("TBL-", ""))}`,
+            label: "Menu",
+            match: "/menu",
+          },
+          { href: "/dashboard", label: "Dashboard", match: "/dashboard" },
+          { href: "/park/park-indiranagar-01/board", label: "TV Board", match: "/board" },
+        ]
+      : role === "vendor"
+        ? [
+            { href: "/home", label: "Home", match: "/home" },
+            { href: "/vendor", label: "Vendor Portal", match: "/vendor" },
+            { href: "/park/park-indiranagar-01/board", label: "TV Board", match: "/board" },
+          ]
+        : role === "super-admin"
+          ? [
+              { href: "/home", label: "Home", match: "/home" },
+              { href: "/admin", label: "Admin Center", match: "/admin" },
+              { href: `/menu?table=${encodeURIComponent(tableNumber.replace("TBL-", ""))}`, label: "Menu", match: "/menu" },
+              { href: "/park/park-indiranagar-01/board", label: "TV Board", match: "/board" },
+            ]
+          : [];
 
   return (
     <header className="border-b border-[#EAE4DA] bg-[#FAF8F4]">
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
-        {/* Quiet observational header bar */}
         <div className="flex items-center justify-between py-3 gap-3">
           <div className="flex items-center gap-3">
-            <Link href="/" className="group flex items-baseline gap-2.5">
+            <Link
+              href={isAuthenticated ? "/home" : "/"}
+              className="group flex items-baseline gap-2.5"
+            >
               <span className="font-serif text-2xl font-bold tracking-tight text-[#1E1B18]">
                 Manomay
               </span>
@@ -42,7 +85,7 @@ export function BroadsheetHeader() {
               </span>
             </Link>
 
-            {mounted && (
+            {mounted && isAuthenticated && role === "customer" && (
               <span
                 className={`mono-num inline-flex items-center gap-1 rounded-[4px] border px-2 py-0.5 text-xs font-medium ${
                   sessionVerified
@@ -56,51 +99,75 @@ export function BroadsheetHeader() {
             )}
           </div>
 
-          {/* Desktop-only nav links; mobile navigation lives in the bottom ThumbDock */}
-          <nav className="hidden md:flex items-center gap-2">
-            {navLinks.map((link) => {
-              const active = pathname.includes(link.match);
-              return (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className={`rounded-[4px] px-2.5 py-1.5 text-xs font-medium transition-colors border ${
-                    active
-                      ? "border-[#1E1B18] bg-[#1E1B18] text-[#FAF8F4]"
-                      : "border-transparent text-[#1E1B18] hover:border-[#EAE4DA] hover:bg-[#FFFFFF]"
-                  }`}
+          {!isAuthenticated || isAuthScreen && !isAuthenticated ? (
+            <div className="mono-num inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#6B645C] border border-[#EAE4DA] bg-[#FFFFFF] px-2.5 py-1 rounded-[4px]">
+              <Lock className="h-3 w-3 text-[#C84B31]" />
+              <span>Login Required</span>
+            </div>
+          ) : (
+            <>
+              <nav className="hidden md:flex items-center gap-2">
+                {navLinks.map((link) => {
+                  const active = pathname.includes(link.match);
+                  return (
+                    <Link
+                      key={link.href}
+                      href={link.href}
+                      className={`rounded-[4px] px-2.5 py-1.5 text-xs font-medium transition-colors border ${
+                        active
+                          ? "border-[#1E1B18] bg-[#1E1B18] text-[#FAF8F4]"
+                          : "border-transparent text-[#1E1B18] hover:border-[#EAE4DA] hover:bg-[#FFFFFF]"
+                      }`}
+                    >
+                      {link.label}
+                    </Link>
+                  );
+                })}
+
+                {role === "customer" && (
+                  <Link
+                    href="/cart"
+                    className="stamp-btn ml-1 inline-flex items-center gap-2 bg-[#C84B31] px-3 py-1.5 text-xs font-medium text-[#FFFFFF]"
+                  >
+                    <ShoppingBag className="h-3.5 w-3.5" />
+                    <span className="mono-num">
+                      {mounted ? `${totalItems} · ₹${subtotal}` : "TICKET"}
+                    </span>
+                  </Link>
+                )}
+
+                <span className="ml-2 mono-num text-[11px] text-[#6B645C]">
+                  {userName} ({role})
+                </span>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  title="Sign out"
+                  className="rounded-[4px] border border-[#EAE4DA] bg-[#FFFFFF] p-1.5 text-[#6B645C] hover:text-[#C84B31]"
                 >
-                  {link.label}
-                </Link>
-              );
-            })}
+                  <LogOut className="h-3.5 w-3.5" />
+                </button>
+              </nav>
 
-            <Link
-              href="/cart"
-              className="stamp-btn ml-1 inline-flex items-center gap-2 bg-[#C84B31] px-3 py-1.5 text-xs font-medium text-[#FFFFFF]"
-            >
-              <ShoppingBag className="h-3.5 w-3.5" />
-              <span className="mono-num">
-                {mounted ? `${totalItems} · ₹${subtotal}` : "TICKET"}
-              </span>
-            </Link>
-          </nav>
-
-          {/* Compact Mobile Role Gate Switcher */}
-          <div className="flex md:hidden items-center gap-2">
-            <Link
-              href="/dashboard"
-              className="mono-num text-[11px] font-medium text-[#1E1B18] border border-[#EAE4DA] bg-[#FFFFFF] px-2.5 py-1 rounded-[4px]"
-            >
-              Account
-            </Link>
-            <Link
-              href="/login"
-              className="mono-num text-[11px] font-medium text-[#6B645C] border border-[#EAE4DA] bg-[#FFFFFF] px-2.5 py-1 rounded-[4px]"
-            >
-              Roles
-            </Link>
-          </div>
+              <div className="flex md:hidden items-center gap-2">
+                {role === "customer" && (
+                  <Link
+                    href="/dashboard"
+                    className="mono-num text-[11px] font-medium text-[#1E1B18] border border-[#EAE4DA] bg-[#FFFFFF] px-2.5 py-1 rounded-[4px]"
+                  >
+                    Account
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="mono-num text-[11px] font-medium text-[#C84B31] border border-[#EAE4DA] bg-[#FFFFFF] px-2.5 py-1 rounded-[4px]"
+                >
+                  Sign Out
+                </button>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </header>

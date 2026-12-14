@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { OrderToast } from "@/components/OrderToast";
 import { useCartStore } from "@/store/useCartStore";
 import type { NotificationDTO } from "@/types/manomay";
@@ -24,6 +25,7 @@ export function OrderNotificationProvider({
 }: {
   children: React.ReactNode;
 }) {
+  const pathname = usePathname();
   const tableNumber = useCartStore((s) => s.tableNumber);
   const [toasts, setToasts] = useState<NotificationDTO[]>([]);
   const [history, setHistory] = useState<NotificationDTO[]>([]);
@@ -37,7 +39,7 @@ export function OrderNotificationProvider({
   };
 
   useEffect(() => {
-    if (!tableNumber) return;
+    if (!tableNumber || pathname === "/" || pathname === "/login") return;
 
     const url = `/api/events/stream?table=${encodeURIComponent(tableNumber)}`;
     const es = new EventSource(url);
@@ -56,7 +58,7 @@ export function OrderNotificationProvider({
     return () => {
       es.close();
     };
-  }, [tableNumber]);
+  }, [tableNumber, pathname]);
 
   const dismissToast = (id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));

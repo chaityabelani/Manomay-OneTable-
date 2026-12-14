@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { requireRole } from "@/lib/auth";
 import { publishVerifiedProducts } from "@/lib/data-service";
 import { scanMenuImage } from "@/lib/gemini-menu";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  const auth = await requireRole(["vendor", "super-admin"]);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
   try {
     const contentType = req.headers.get("content-type") || "";
     let imageBase64: string | undefined;
@@ -67,6 +72,10 @@ const PublishSchema = z.object({
 });
 
 export async function PUT(req: NextRequest) {
+  const auth = await requireRole(["vendor", "super-admin"]);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
   try {
     const body = await req.json();
     const parsed = PublishSchema.safeParse(body);

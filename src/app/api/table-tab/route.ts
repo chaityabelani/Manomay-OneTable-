@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireRole } from "@/lib/auth";
 import {
   addItemToSharedTab,
   clearSharedTab,
@@ -10,6 +11,10 @@ import { signTableToken } from "@/lib/table-session";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
+  const auth = await requireRole(["customer", "vendor", "super-admin"]);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
   const parkId = req.nextUrl.searchParams.get("parkId") || DEFAULT_PARK_ID;
   const table = req.nextUrl.searchParams.get("table") || "TBL-08";
   const token = req.nextUrl.searchParams.get("token") || undefined;
@@ -22,6 +27,10 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = await requireRole(["customer", "super-admin"]);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
   try {
     const body = await req.json();
     const parkId = body.parkId || DEFAULT_PARK_ID;
@@ -39,6 +48,10 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const auth = await requireRole(["customer", "super-admin"]);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
   const parkId = req.nextUrl.searchParams.get("parkId") || DEFAULT_PARK_ID;
   const table = req.nextUrl.searchParams.get("table") || "TBL-08";
   await clearSharedTab(parkId, table);

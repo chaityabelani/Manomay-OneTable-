@@ -11,6 +11,10 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
+  const auth = await requireRole(["vendor", "super-admin"]);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
   const shopId = req.nextUrl.searchParams.get("shopId") || undefined;
   const [shops, products] = await Promise.all([
     listShops(),
