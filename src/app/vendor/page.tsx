@@ -130,6 +130,13 @@ export default function VendorPortalPage() {
     }
   }, []);
 
+  // Auto-dismiss inline status banners ("pop up and go")
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 4500);
+    return () => clearTimeout(t);
+  }, [notice]);
+
   useEffect(() => {
     loadData(selectedShopId);
     const es = new EventSource("/api/events/stream");

@@ -10,11 +10,12 @@ import React, {
 } from "react";
 import { usePathname } from "next/navigation";
 import { OrderToast } from "@/components/OrderToast";
-import { subscribeLiveSync } from "@/lib/live-sync";
+import { mergeWithLiveLedger, subscribeLiveSync } from "@/lib/live-sync";
 import { useCartStore } from "@/store/useCartStore";
 import type { NotificationDTO, OrderDTO, UserRole } from "@/types/manomay";
 
 const TOAST_AUTO_HIDE_MS = 5000;
+const NOTIFIED_STORAGE_KEY = "manomay-notified-keys-v1";
 
 interface NotificationContextValue {
   notifications: NotificationDTO[];
@@ -28,6 +29,30 @@ const NotificationContext = createContext<NotificationContextValue>({
 
 export function useOrderNotifications() {
   return useContext(NotificationContext);
+}
+
+function readPersistedNotifiedKeys(): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const raw = window.localStorage.getItem(NOTIFIED_STORAGE_KEY);
+    if (!raw) return new Set();
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? new Set(arr.map(String)) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function persistNotifiedKey(key: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const current = Array.from(readPersistedNotifiedKeys());
+    if (current.includes(key)) return;
+    const next = [...current, key].slice(-120);
+    window.localStorage.setItem(NOTIFIED_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 function buildPlacedNotification(order: OrderDTO): NotificationDTO {
@@ -47,6 +72,21 @@ function buildPlacedNotification(order: OrderDTO): NotificationDTO {
     status: "placed",
     message: `Order received from ${order.tableNumber} for ${order.shopName}: ${itemSummary}.`,
     createdAt: order.createdAt || new Date().toISOString(),
+  };
+}
+
+function buildReadyNotificationFromOrder(order: OrderDTO): NotificationDTO {
+  return {
+    id: `ready-${order.id}`,
+    parkId: order.parkId,
+    tableNumber: order.tableNumber,
+    orderId: order.id,
+    kotCode: order.kotCode,
+    shopName: order.shopName,
+    stallNumber: order.stallNumber,
+    status: "ready",
+    message: `${order.kotCode} from ${order.shopName} is ready! Please pick up at ${order.stallNumber}.`,
+    createdAt: order.updatedAt || new Date().toISOString(),
   };
 }
 
@@ -84,23 +124,30 @@ export function OrderNotificationProvider({
   }, []);
 
   const enqueueToast = useCallback(
-    (notif: NotificationDTO) => {
-      const dedupeKey = `${notif.orderId}:${notif.status}`;
-      if (seenKeys.current.has(notif.id) || seenKeys.current.has(dedupeKey)) {
+    (notif: NotificationDTO, audienceOverride?: "vendor" | "consumer") => {
+      const audience = audienceOverride ?? (isVendorView ? "vendor" : "consumer");
+      const dedupeKey = `${audience}:${notif.orderId}:${notif.status}`;
+      const persisted = readPersistedNotifiedKeys();
+
+      if (seenKeys.current.has(dedupeKey) || persisted.has(dedupeKey)) {
         return;
       }
-      seenKeys.current.add(notif.id);
+
       seenKeys.current.add(dedupeKey);
+      persistNotifiedKey(dedupeKey);
 
       setHistory((prev) => [notif, ...prev].slice(0, 20));
       setToasts((prev) => [notif, ...prev].slice(0, 3));
+
+      const existingTimer = timersRef.current.get(notif.id);
+      if (existingTimer) clearTimeout(existingTimer);
 
       const timer = setTimeout(() => {
         dismissToast(notif.id);
       }, TOAST_AUTO_HIDE_MS);
       timersRef.current.set(notif.id, timer);
     },
-    [dismissToast]
+    [dismissToast, isVendorView]
   );
 
   // Clear all pending auto-dismiss timers on unmount
@@ -144,6 +191,25 @@ export function OrderNotificationProvider({
     if (isAuthPage) return;
     if (!isVendorView && (!isConsumerView || !tableNumber)) return;
 
+    const notifyFromOrders = (serverOrders: OrderDTO[]) => {
+      if (isVendorView) {
+        const merged = mergeWithLiveLedger(serverOrders);
+        const placedOrders = merged.filter((o) => o.status === "placed");
+        placedOrders.slice(0, 3).forEach((order) => {
+          enqueueToast(buildPlacedNotification(order), "vendor");
+        });
+      } else if (isConsumerView && tableNumber) {
+        const merged = mergeWithLiveLedger(serverOrders, { tableNumber });
+        const readyOrders = merged.filter((o) => o.status === "ready");
+        readyOrders.slice(0, 3).forEach((order) => {
+          enqueueToast(buildReadyNotificationFromOrder(order), "consumer");
+        });
+      }
+    };
+
+    // Instant check against local live-sync ledger (catches orders placed before switching views)
+    notifyFromOrders([]);
+
     const streamUrl = isVendorView
       ? "/api/events/stream"
       : `/api/events/stream?table=${encodeURIComponent(tableNumber)}`;
@@ -156,9 +222,9 @@ export function OrderNotificationProvider({
         const notif = parsed.payload as NotificationDTO;
 
         if (isVendorView && notif.status === "placed") {
-          enqueueToast(notif);
+          enqueueToast(notif, "vendor");
         } else if (isConsumerView && notif.status === "ready") {
-          enqueueToast(normalizeReadyNotification(notif));
+          enqueueToast(normalizeReadyNotification(notif), "consumer");
         }
       } catch {
         // Ignore keepalive parse errors
@@ -167,56 +233,42 @@ export function OrderNotificationProvider({
 
     const unsubSync = subscribeLiveSync((msg) => {
       if (isVendorView && msg.type === "orders_placed") {
-        msg.orders.forEach((order) => {
-          enqueueToast(buildPlacedNotification(order));
-        });
+        msg.orders
+          .filter((order) => order.status === "placed")
+          .forEach((order) => {
+            enqueueToast(buildPlacedNotification(order), "vendor");
+          });
       } else if (
         isConsumerView &&
         msg.type === "status_updated" &&
         msg.notification.status === "ready"
       ) {
-        enqueueToast(normalizeReadyNotification(msg.notification));
+        enqueueToast(normalizeReadyNotification(msg.notification), "consumer");
       }
     });
 
-    // Lightweight vendor fallback poll for newly placed orders across serverless instances
-    let vendorInitialized = false;
-    const knownPlacedOrderIds = new Set<string>();
-    let pollInterval: ReturnType<typeof setInterval> | null = null;
+    const pollUrl = isVendorView
+      ? "/api/orders"
+      : `/api/orders?table=${encodeURIComponent(tableNumber)}`;
 
-    if (isVendorView) {
-      const checkPlacedOrders = async () => {
-        try {
-          const res = await fetch("/api/orders", { cache: "no-store" });
-          if (!res.ok) return;
-          const data = (await res.json()) as { orders?: OrderDTO[] };
-          const placed = (data.orders ?? []).filter((o) => o.status === "placed");
+    const checkOrders = async () => {
+      try {
+        const res = await fetch(pollUrl, { cache: "no-store" });
+        if (!res.ok) return;
+        const data = (await res.json()) as { orders?: OrderDTO[] };
+        notifyFromOrders(data.orders ?? []);
+      } catch {
+        // Ignore transient poll errors
+      }
+    };
 
-          if (!vendorInitialized) {
-            placed.forEach((o) => knownPlacedOrderIds.add(o.id));
-            vendorInitialized = true;
-            return;
-          }
-
-          placed.forEach((order) => {
-            if (!knownPlacedOrderIds.has(order.id)) {
-              knownPlacedOrderIds.add(order.id);
-              enqueueToast(buildPlacedNotification(order));
-            }
-          });
-        } catch {
-          // Ignore transient network poll failures
-        }
-      };
-
-      void checkPlacedOrders();
-      pollInterval = setInterval(checkPlacedOrders, 5000);
-    }
+    void checkOrders();
+    const pollInterval = setInterval(checkOrders, 4000);
 
     return () => {
       es.close();
       unsubSync();
-      if (pollInterval) clearInterval(pollInterval);
+      clearInterval(pollInterval);
     };
   }, [isAuthPage, isVendorView, isConsumerView, tableNumber, enqueueToast]);
 
@@ -229,7 +281,7 @@ export function OrderNotificationProvider({
     >
       {children}
       {toasts.length > 0 && (
-        <div className="fixed bottom-24 right-4 z-50 flex flex-col gap-2.5 w-[calc(100vw-2rem)] max-w-sm pointer-events-auto">
+        <div className="fixed top-20 right-4 z-50 flex flex-col gap-2.5 w-[calc(100vw-2rem)] max-w-sm pointer-events-auto">
           {toasts.map((toast) => (
             <OrderToast
               key={toast.id}

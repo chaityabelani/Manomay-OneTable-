@@ -34,7 +34,9 @@ export function OrderToast({ notification, onDismiss }: OrderToastProps) {
     <div
       role="status"
       aria-live="polite"
-      className="w-full max-w-sm rounded-[4px] border border-[#1C1917] bg-[#FCFBF7] p-3.5 shadow-stamp transition-all anim-sizzle-in"
+      className={`w-full max-w-sm rounded-[4px] border-2 bg-[#FCFBF7] p-3.5 shadow-stamp transition-all anim-sizzle-in ${
+        isReady ? "border-[#2D5A43]" : "border-[#C84B31]"
+      }`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2">
