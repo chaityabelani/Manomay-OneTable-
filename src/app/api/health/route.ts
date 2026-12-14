@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ensureSupabasePool } from "@/lib/data-service";
+import { ensureSupabasePool, getLastSupabaseError } from "@/lib/data-service";
 import { isSupabaseDbConfigured } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +17,7 @@ export async function GET() {
     mode: supabaseConnected ? "supabase-postgres" : "demo-memory",
     supabaseConfigured: isSupabaseDbConfigured(),
     supabaseConnected,
+    supabaseError: supabaseConnected ? null : getLastSupabaseError(),
     geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
     razorpayConfigured: Boolean(process.env.RAZORPAY_WEBHOOK_SECRET),
     ts: new Date().toISOString(),

@@ -62,6 +62,11 @@ function getMemoryStore(): MemoryStore {
 }
 
 let pgSeedPromise: Promise<Pool | null> | null = null;
+let lastSupabaseError: string | null = null;
+
+export function getLastSupabaseError(): string | null {
+  return lastSupabaseError;
+}
 
 export async function ensureSupabasePool(): Promise<Pool | null> {
   const pool = getPool();
@@ -71,8 +76,9 @@ export async function ensureSupabasePool(): Promise<Pool | null> {
 
   if (!pgSeedPromise) {
     pgSeedPromise = (async () => {
-      const client = await pool.connect();
+      let client: Awaited<ReturnType<Pool["connect"]>> | null = null;
       try {
+        client = await pool.connect();
         await client.query(SCHEMA_DDL);
         const { rows } = await client.query<{ cnt: string }>(
           "SELECT COUNT(*)::text AS cnt FROM food_parks"
@@ -213,18 +219,24 @@ export async function ensureSupabasePool(): Promise<Pool | null> {
           await client.query("COMMIT");
         }
         global._pgSchemaReady = true;
+        lastSupabaseError = null;
         return pool;
       } catch (err) {
-        try {
-          await client.query("ROLLBACK");
-        } catch {
-          // Ignore rollback error
+        if (client) {
+          try {
+            await client.query("ROLLBACK");
+          } catch {
+            // Ignore rollback error
+          }
         }
         pgSeedPromise = null;
-        console.error("[Manomay Supabase] Schema/seed error, falling back safely:", err);
+        lastSupabaseError = err instanceof Error ? err.message : String(err);
+        console.error("[Manomay Supabase] Connection/seed error, falling back safely:", lastSupabaseError);
         return null;
       } finally {
-        client.release();
+        if (client) {
+          client.release();
+        }
       }
     })();
   }

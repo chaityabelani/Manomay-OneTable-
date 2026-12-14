@@ -42,6 +42,9 @@ export function getPool(): Pool | null {
       connectionTimeoutMillis: 8_000,
       ssl: isLocal ? false : { rejectUnauthorized: false },
     });
+    global._pgPool.on("error", (err) => {
+      console.error("[Manomay Supabase] Idle pool error:", err.message);
+    });
   }
 
   return global._pgPool;
