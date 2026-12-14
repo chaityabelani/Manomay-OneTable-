@@ -1,0 +1,81 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import {
+  createSplitOrderGroup,
+  getOrderGroupWithOrders,
+  listOrders,
+  listRecentNotifications,
+  updateOrderStatus,
+} from "@/lib/data-service";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(req: NextRequest) {
+  const { searchParams } = req.nextUrl;
+  const groupId = searchParams.get("groupId");
+  const shopId = searchParams.get("shopId") || undefined;
+  const tableNumber = searchParams.get("table") || undefined;
+  const parkId = searchParams.get("parkId") || undefined;
+
+  if (groupId) {
+    const group = await getOrderGroupWithOrders(groupId);
+    if (!group) {
+      return NextResponse.json({ error: "Order group not found" }, { status: 404 });
+    }
+    return NextResponse.json({ group });
+  }
+
+  const [orders, notifications] = await Promise.all([
+    listOrders({ parkId, shopId, tableNumber }),
+    listRecentNotifications(tableNumber, parkId),
+  ]);
+
+  return NextResponse.json({ orders, notifications });
+}
+
+const PatchStatusSchema = z.object({
+  orderId: z.string().min(1),
+  status: z.enum(["placed", "preparing", "ready", "delivered"]),
+});
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const parsed = PatchStatusSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "Invalid status update" },
+        { status: 400 }
+      );
+    }
+
+    const updated = await updateOrderStatus(parsed.data.orderId, parsed.data.status);
+    if (!updated) {
+      return NextResponse.json({ error: "Order not found" }, { status: 404 });
+    }
+    return NextResponse.json({ order: updated });
+  } catch (err) {
+    console.error("[PATCH /api/orders]", err);
+    return NextResponse.json({ error: "Failed to update order" }, { status: 500 });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const group = await createSplitOrderGroup({
+      parkId: body.parkId,
+      tableNumber: body.tableNumber,
+      sessionId: body.sessionId,
+      pickupMode: body.pickupMode || "together",
+      settlementMode: body.settlementMode || "single_host",
+      items: body.items || [],
+      paymentId: body.paymentId,
+      markPaid: true,
+    });
+    return NextResponse.json({ group }, { status: 201 });
+  } catch (err) {
+    console.error("[POST /api/orders]", err);
+    return NextResponse.json({ error: "Failed to create order" }, { status: 500 });
+  }
+}

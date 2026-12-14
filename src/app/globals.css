@@ -1,0 +1,61 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    background-color: #F6F3EC;
+    color: #1C1917;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    background-color: #F6F3EC;
+    color: #1C1917;
+    font-family: var(--font-plex-sans), system-ui, sans-serif;
+  }
+
+  .font-serif {
+    font-variation-settings: "SOFT" 50, "WONK" 1;
+  }
+}
+
+@layer components {
+  .stamp-btn {
+    border: 1px solid #1C1917;
+    border-radius: 4px;
+    box-shadow: 2px 2px 0 #1C1917;
+    transition: transform 75ms ease, box-shadow 75ms ease, background-color 120ms ease;
+  }
+
+  .stamp-btn:hover:not(:disabled) {
+    transform: translate(-0.5px, -0.5px);
+    box-shadow: 2.5px 2.5px 0 #1C1917;
+  }
+
+  .stamp-btn:active:not(:disabled) {
+    transform: translate(2px, 2px);
+    box-shadow: none;
+  }
+
+  .broadsheet-card {
+    background-color: #FCFBF7;
+    border: 1px solid #D6CFC2;
+    border-radius: 4px;
+    transition: border-color 120ms ease;
+  }
+
+  .broadsheet-card:hover,
+  .broadsheet-card:focus-within {
+    border-color: #1C1917;
+  }
+
+  .ticket-tear {
+    border-top: 1px dashed #9C9488;
+  }
+
+  .mono-num {
+    font-family: var(--font-plex-mono), ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
