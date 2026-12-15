@@ -47,17 +47,25 @@ export async function registerAccount(input: {
 
       if (input.role === "vendor") {
         shopId = `stall-${Date.now().toString(36)}`;
+        const resolvedStallName = input.stallName?.trim() || `${cleanName}'s Kitchen`;
+        const slugBase = resolvedStallName
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "");
+        const shopSlug = `${slugBase || "stall"}-${Date.now().toString(36).slice(-4)}`;
         const stallNumber = `STALL-${Math.floor(10 + Math.random() * 89)}`;
         await client.query(
-          `INSERT INTO shops (id, park_id, stall_number, name, cuisine, tagline, is_veg_only, is_open, verification_status)
-           VALUES ($1, $2, $3, $4, $5, $6, FALSE, TRUE, 'verified')`,
+          `INSERT INTO shops (id, park_id, slug, stall_number, name, cuisine, tagline, bio, is_veg_only, is_open, verification_status)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, FALSE, TRUE, 'verified')`,
           [
             shopId,
             DEFAULT_PARK_ID,
+            shopSlug,
             stallNumber,
-            input.stallName?.trim() || `${cleanName}'s Kitchen`,
+            resolvedStallName,
             input.cuisine?.trim() || "Multi-Cuisine",
             "Freshly prepared food-park stall",
+            `Independent kitchen operated by ${cleanName}, serving freshly prepared ${input.cuisine?.trim() || "house specialties"}.`,
           ]
         );
       }
@@ -109,13 +117,20 @@ export async function registerAccount(input: {
 
   if (input.role === "vendor") {
     shopId = `stall-${Date.now().toString(36)}`;
+    const resolvedStallName = input.stallName?.trim() || `${cleanName}'s Kitchen`;
+    const slugBase = resolvedStallName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
     mem.shops.push({
       id: shopId,
       parkId: DEFAULT_PARK_ID,
+      slug: `${slugBase || "stall"}-${Date.now().toString(36).slice(-4)}`,
       stallNumber: `STALL-${Math.floor(10 + Math.random() * 89)}`,
-      name: input.stallName?.trim() || `${cleanName}'s Kitchen`,
+      name: resolvedStallName,
       cuisine: input.cuisine?.trim() || "Multi-Cuisine",
       tagline: "Freshly prepared food-park stall",
+      bio: `Independent kitchen operated by ${cleanName}, serving freshly prepared ${input.cuisine?.trim() || "house specialties"}.`,
       isVegOnly: false,
       isOpen: true,
       rushMinutesOffset: 0,

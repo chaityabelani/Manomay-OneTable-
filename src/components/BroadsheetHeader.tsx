@@ -50,6 +50,7 @@ export function BroadsheetHeader() {
             label: "Menu",
             match: "/menu",
           },
+          { href: "/vendors", label: "Vendors", match: "/vendors" },
           { href: "/dashboard", label: "Dashboard", match: "/dashboard" },
           { href: "/park/park-indiranagar-01/board", label: "TV Board", match: "/board" },
         ]
@@ -57,6 +58,7 @@ export function BroadsheetHeader() {
         ? [
             { href: "/home", label: "Home", match: "/home" },
             { href: "/vendor", label: "Vendor Portal", match: "/vendor" },
+            { href: "/vendors", label: "Vendors", match: "/vendors" },
             { href: "/park/park-indiranagar-01/board", label: "TV Board", match: "/board" },
           ]
         : role === "super-admin"
@@ -64,6 +66,7 @@ export function BroadsheetHeader() {
               { href: "/home", label: "Home", match: "/home" },
               { href: "/admin", label: "Admin Center", match: "/admin" },
               { href: `/menu?table=${encodeURIComponent(tableNumber.replace("TBL-", ""))}`, label: "Menu", match: "/menu" },
+              { href: "/vendors", label: "Vendors", match: "/vendors" },
               { href: "/park/park-indiranagar-01/board", label: "TV Board", match: "/board" },
             ]
           : [];

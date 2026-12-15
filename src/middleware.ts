@@ -33,7 +33,11 @@ const ROLE_RULES: Array<{ prefix: string; allowedRoles: string[] }> = [
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  if (PUBLIC_PATHS.includes(pathname)) {
+  if (
+    PUBLIC_PATHS.includes(pathname) ||
+    pathname === "/vendors" ||
+    pathname.startsWith("/vendors/")
+  ) {
     return NextResponse.next();
   }
 

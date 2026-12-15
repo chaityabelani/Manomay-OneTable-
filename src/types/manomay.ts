@@ -19,16 +19,29 @@ export interface FoodParkDTO {
 export interface ShopDTO {
   id: string;
   parkId: string;
+  slug?: string;
   stallNumber: string;
   name: string;
   cuisine: string;
   tagline: string;
+  bio?: string;
+  logoUrl?: string;
+  bannerUrl?: string;
   isVegOnly: boolean;
   isOpen: boolean;
   rushMinutesOffset: number;
   rating: number;
   commissionPct: number;
   verificationStatus?: VerificationStatus;
+}
+
+export interface VendorInquiryDTO {
+  id: string;
+  shopId: string;
+  senderName: string;
+  senderEmail: string;
+  message: string;
+  createdAt: string;
 }
 
 export interface ProductModifier {

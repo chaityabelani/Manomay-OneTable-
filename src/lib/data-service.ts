@@ -37,6 +37,7 @@ import type {
   ShopDTO,
   TableSessionDTO,
   UserProfileDTO,
+  VendorInquiryDTO,
   VerificationStatus,
 } from "@/types/manomay";
 
@@ -55,6 +56,7 @@ export interface MemoryStore {
   coupons: CouponDTO[];
   payouts: PayoutRequestDTO[];
   auditLogs: AuditLogDTO[];
+  inquiries: VendorInquiryDTO[];
   settings: PlatformSettingsDTO;
   passwordHashes: Record<string, string>;
   receiptSeq: number;
@@ -82,6 +84,7 @@ export function getMemoryStore(): MemoryStore {
       coupons: SEED_COUPONS.map((c) => ({ ...c })),
       payouts: SEED_PAYOUTS.map((p) => ({ ...p })),
       auditLogs: SEED_AUDIT_LOGS.map((a) => ({ ...a })),
+      inquiries: [],
       settings: {
         platformFeePct: 2.5,
         loyaltyPointsPer100Inr: 10,
@@ -294,13 +297,22 @@ function rowToPark(r: Record<string, unknown>): FoodParkDTO {
 }
 
 function rowToShop(r: Record<string, unknown>): ShopDTO {
+  const name = String(r.name);
+  const fallbackSlug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
   return {
     id: String(r.id),
     parkId: String(r.park_id),
+    slug: r.slug ? String(r.slug) : fallbackSlug || String(r.id),
     stallNumber: String(r.stall_number),
-    name: String(r.name),
+    name,
     cuisine: String(r.cuisine),
     tagline: String(r.tagline ?? ""),
+    bio: String(r.bio ?? ""),
+    logoUrl: r.logo_url ? String(r.logo_url) : undefined,
+    bannerUrl: r.banner_url ? String(r.banner_url) : undefined,
     isVegOnly: Boolean(r.is_veg_only),
     isOpen: Boolean(r.is_open),
     rushMinutesOffset: Number(r.rush_minutes_offset ?? 0),
@@ -419,6 +431,100 @@ export async function getShopById(shopId: string): Promise<ShopDTO | null> {
     return rows[0] ? rowToShop(rows[0]) : null;
   }
   return getMemoryStore().shops.find((s) => s.id === shopId) ?? null;
+}
+
+export async function getVendorProfileBySlug(slug: string): Promise<{
+  shop: ShopDTO;
+  products: ProductDTO[];
+  reviews: ReviewDTO[];
+} | null> {
+  const normalized = slug.trim().toLowerCase();
+  if (!normalized) return null;
+
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    const { rows } = await pool.query(
+      "SELECT * FROM shops WHERE LOWER(slug) = $1 OR id = $1 LIMIT 1",
+      [normalized]
+    );
+    const shopRow = rows[0];
+    if (!shopRow) return null;
+
+    const shop = rowToShop(shopRow);
+    const [products, reviewsRes] = await Promise.all([
+      listProducts({ shopId: shop.id, includeUnavailable: false }),
+      pool.query(
+        "SELECT * FROM reviews WHERE shop_id = $1 AND is_hidden = FALSE ORDER BY created_at DESC LIMIT 12",
+        [shop.id]
+      ),
+    ]);
+
+    const reviews: ReviewDTO[] = reviewsRes.rows.map((r) => ({
+      id: String(r.id),
+      parkId: String(r.park_id),
+      shopId: String(r.shop_id),
+      productId: String(r.product_id),
+      productName: String(r.product_name),
+      userId: String(r.user_id),
+      userName: String(r.user_name),
+      orderId: r.order_id ? String(r.order_id) : undefined,
+      rating: Number(r.rating),
+      comment: String(r.comment ?? ""),
+      isFlagged: Boolean(r.is_flagged),
+      isHidden: Boolean(r.is_hidden),
+      createdAt: new Date(String(r.created_at)).toISOString(),
+    }));
+
+    return { shop, products, reviews };
+  }
+
+  const mem = getMemoryStore();
+  const shop = mem.shops.find(
+    (s) => s.slug?.toLowerCase() === normalized || s.id.toLowerCase() === normalized
+  );
+  if (!shop) return null;
+
+  const products = mem.products.filter(
+    (p) => p.shopId === shop.id && !p.isHidden
+  );
+  const reviews = mem.reviews.filter(
+    (r) => r.shopId === shop.id && !r.isHidden
+  );
+  return { shop, products, reviews };
+}
+
+export async function createVendorInquiry(input: {
+  shopId: string;
+  senderName: string;
+  senderEmail: string;
+  message: string;
+}): Promise<VendorInquiryDTO> {
+  const inquiry: VendorInquiryDTO = {
+    id: `inq-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    shopId: input.shopId,
+    senderName: input.senderName.trim(),
+    senderEmail: input.senderEmail.trim().toLowerCase(),
+    message: input.message.trim(),
+    createdAt: new Date().toISOString(),
+  };
+
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    await pool.query(
+      `INSERT INTO vendor_inquiries (id, shop_id, sender_name, sender_email, message)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [
+        inquiry.id,
+        inquiry.shopId,
+        inquiry.senderName,
+        inquiry.senderEmail,
+        inquiry.message,
+      ]
+    );
+  } else {
+    getMemoryStore().inquiries.unshift(inquiry);
+  }
+  return inquiry;
 }
 
 export async function listProducts(filters?: {

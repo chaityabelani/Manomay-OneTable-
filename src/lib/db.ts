@@ -66,10 +66,14 @@ CREATE TABLE IF NOT EXISTS food_parks (
 CREATE TABLE IF NOT EXISTS shops (
   id TEXT PRIMARY KEY,
   park_id TEXT NOT NULL REFERENCES food_parks(id) ON DELETE CASCADE,
+  slug TEXT,
   stall_number TEXT NOT NULL,
   name TEXT NOT NULL,
   cuisine TEXT NOT NULL,
   tagline TEXT NOT NULL DEFAULT '',
+  bio TEXT NOT NULL DEFAULT '',
+  logo_url TEXT NOT NULL DEFAULT '',
+  banner_url TEXT NOT NULL DEFAULT '',
   is_veg_only BOOLEAN NOT NULL DEFAULT FALSE,
   is_open BOOLEAN NOT NULL DEFAULT TRUE,
   rush_minutes_offset INTEGER NOT NULL DEFAULT 0,
@@ -78,8 +82,13 @@ CREATE TABLE IF NOT EXISTS shops (
   verification_status TEXT NOT NULL DEFAULT 'verified',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE shops ADD COLUMN IF NOT EXISTS slug TEXT;
+ALTER TABLE shops ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT '';
+ALTER TABLE shops ADD COLUMN IF NOT EXISTS logo_url TEXT NOT NULL DEFAULT '';
+ALTER TABLE shops ADD COLUMN IF NOT EXISTS banner_url TEXT NOT NULL DEFAULT '';
 ALTER TABLE shops ADD COLUMN IF NOT EXISTS verification_status TEXT NOT NULL DEFAULT 'verified';
 CREATE INDEX IF NOT EXISTS idx_shops_park ON shops(park_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_shops_slug ON shops(LOWER(slug));
 
 CREATE TABLE IF NOT EXISTS products (
   id TEXT PRIMARY KEY,
@@ -270,4 +279,14 @@ CREATE TABLE IF NOT EXISTS notifications (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_notifications_park_table ON notifications(park_id, table_number, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS vendor_inquiries (
+  id TEXT PRIMARY KEY,
+  shop_id TEXT NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  sender_name TEXT NOT NULL,
+  sender_email TEXT NOT NULL,
+  message TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_vendor_inquiries_shop ON vendor_inquiries(shop_id, created_at DESC);
 `;

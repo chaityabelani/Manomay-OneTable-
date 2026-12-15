@@ -387,9 +387,7 @@ export function MenuBroadsheetClient({
           {shops.map((shop) => (
             <Link
               key={shop.id}
-              href={`/shop/${shop.id}?table=${encodeURIComponent(
-                initialSession.tableNumber
-              )}`}
+              href={`/vendors/${encodeURIComponent(shop.slug || shop.id)}`}
               className="broadsheet-card min-w-[210px] md:min-w-0 p-4 flex flex-col justify-between group"
             >
               <div>
