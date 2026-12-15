@@ -2,7 +2,7 @@ import React from "react";
 import { notFound, redirect } from "next/navigation";
 import { VendorPortalShell } from "@/components/VendorPortalShell";
 import { getCurrentSession } from "@/lib/auth";
-import { getShopById } from "@/lib/data-service";
+import { resolveShopForSession } from "@/lib/data-service";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +27,10 @@ export default async function VendorPortalLayout({
     redirect(`/portal/${encodeURIComponent(assignedShopId)}/dashboard`);
   }
 
-  const shop = await getShopById(assignedShopId);
+  const shop = await resolveShopForSession({
+    ...session,
+    shopId: assignedShopId,
+  });
   if (!shop) {
     notFound();
   }

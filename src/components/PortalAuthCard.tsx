@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -30,8 +30,22 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
   const [phone, setPhone] = useState("");
   const [stallName, setStallName] = useState("");
   const [cuisine, setCuisine] = useState("");
+  const [selectedVendorShopId, setSelectedVendorShopId] = useState("auto");
+  const [vendorOptions, setVendorOptions] = useState<
+    Array<{ id: string; stallNumber: string; name: string; cuisine: string }>
+  >([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isVendor || isSignup) return;
+    fetch("/api/vendors/options")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.shops) setVendorOptions(d.shops);
+      })
+      .catch(() => {});
+  }, [isVendor, isSignup]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -55,6 +69,10 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
             role,
             email: email.trim(),
             password,
+            shopId:
+              isVendor && selectedVendorShopId !== "auto"
+                ? selectedVendorShopId
+                : undefined,
           };
 
       const res = await fetch(endpoint, {
@@ -227,6 +245,28 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
                       className="w-full bg-transparent text-sm focus:outline-none"
                     />
                   </div>
+                </div>
+              )}
+
+              {isVendor && !isSignup && vendorOptions.length > 0 && (
+                <div>
+                  <label className="block mono-num text-[11px] uppercase text-[#6B645C] mb-1">
+                    Stall / Kitchen Counter
+                  </label>
+                  <select
+                    value={selectedVendorShopId}
+                    onChange={(e) => setSelectedVendorShopId(e.target.value)}
+                    className="min-h-[44px] mono-num w-full rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 text-xs font-medium focus:outline-none"
+                  >
+                    <option value="auto">
+                      Auto-detect by Email (or Registered Account)
+                    </option>
+                    {vendorOptions.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.stallNumber} · {s.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               )}
 

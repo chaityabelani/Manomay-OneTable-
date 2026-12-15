@@ -14,6 +14,10 @@ export interface AuthSessionPayload {
   name: string;
   role: UserRole;
   shopId?: string;
+  shopName?: string;
+  shopSlug?: string;
+  stallNumber?: string;
+  cuisine?: string;
   parkId?: string;
 }
 
@@ -33,6 +37,10 @@ export async function verifyRoleToken(token: string): Promise<AuthSessionPayload
       name: String(payload.name),
       role: payload.role as UserRole,
       shopId: payload.shopId ? String(payload.shopId) : undefined,
+      shopName: payload.shopName ? String(payload.shopName) : undefined,
+      shopSlug: payload.shopSlug ? String(payload.shopSlug) : undefined,
+      stallNumber: payload.stallNumber ? String(payload.stallNumber) : undefined,
+      cuisine: payload.cuisine ? String(payload.cuisine) : undefined,
       parkId: payload.parkId ? String(payload.parkId) : undefined,
     };
   } catch {

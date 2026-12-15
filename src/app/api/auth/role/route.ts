@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { AUTH_COOKIE_NAME, getCurrentSession, signRoleToken } from "@/lib/auth";
-import { authenticateRegisteredUser } from "@/lib/auth-store";
+import {
+  authenticateRegisteredUser,
+  resolveVendorShopForLogin,
+} from "@/lib/auth-store";
 import type { UserRole } from "@/types/manomay";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +38,7 @@ export async function POST(req: NextRequest) {
 
   const { role, email, password, name, shopId } = parsed.data;
 
-  // Verify against registered password-hashed accounts when present
+  // 1. Verify registered password-hashed accounts first
   if (email && password) {
     const authResult = await authenticateRegisteredUser({
       role: role as UserRole,
@@ -55,14 +58,20 @@ export async function POST(req: NextRequest) {
         name: authResult.user.name,
         role: authResult.user.role,
         shopId: authResult.user.shopId,
+        shopName: authResult.user.shopName,
+        shopSlug: authResult.user.shopSlug,
+        stallNumber: authResult.user.stallNumber,
+        cuisine: authResult.user.cuisine,
         parkId: authResult.user.parkId,
       });
+
       const resolvedShopId = authResult.user.shopId || "stall-03";
       const res = NextResponse.json({
         ok: true,
         role: authResult.user.role,
         name: authResult.user.name,
         shopId: authResult.user.shopId,
+        shopName: authResult.user.shopName,
         redirectTo:
           authResult.user.role === "vendor"
             ? `/portal/${encodeURIComponent(resolvedShopId)}/dashboard`
@@ -81,7 +90,14 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Fallback for quick demo sign-ins when email has not been explicitly registered
+  // 2. Match existing food-park stall when logging in with an unregistered demo/stall email
+  const matchedShop =
+    role === "vendor"
+      ? await resolveVendorShopForLogin(email, shopId)
+      : null;
+
+  const assignedShopId = role === "vendor" ? matchedShop?.id || shopId || "stall-03" : undefined;
+
   const resolvedName =
     name?.trim() ||
     (email
@@ -89,21 +105,23 @@ export async function POST(req: NextRequest) {
       : role === "super-admin"
         ? "Chaitya Belani"
         : role === "vendor"
-          ? "Rajesh Sharma"
+          ? matchedShop?.name || "Vendor Partner"
           : "Aarav Mehta");
-
-  const assignedShopId = role === "vendor" ? shopId || "stall-03" : undefined;
 
   const token = await signRoleToken({
     userId:
       role === "super-admin"
         ? "usr-super-admin"
         : role === "vendor"
-          ? "usr-vendor"
+          ? `usr-${assignedShopId}`
           : "usr-customer",
     name: resolvedName,
     role: role as UserRole,
     shopId: assignedShopId,
+    shopName: matchedShop?.name,
+    shopSlug: matchedShop?.slug,
+    stallNumber: matchedShop?.stallNumber,
+    cuisine: matchedShop?.cuisine,
     parkId: "park-indiranagar-01",
   });
 
@@ -112,6 +130,7 @@ export async function POST(req: NextRequest) {
     role,
     name: resolvedName,
     shopId: assignedShopId,
+    shopName: matchedShop?.name,
     redirectTo:
       role === "vendor"
         ? `/portal/${encodeURIComponent(assignedShopId!)}/dashboard`

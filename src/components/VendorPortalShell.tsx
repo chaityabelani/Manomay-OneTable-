@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BarChart3,
   CheckCircle2,
   ExternalLink,
   Flame,
@@ -49,6 +50,12 @@ export function VendorPortalShell({ shop, children }: VendorPortalShellProps) {
       label: "Completed Orders",
       icon: CheckCircle2,
       active: pathname.startsWith(`${basePath}/orders/history`),
+    },
+    {
+      href: `${basePath}/analytics`,
+      label: "Stall Statistics",
+      icon: BarChart3,
+      active: pathname.startsWith(`${basePath}/analytics`),
     },
     {
       href: `${basePath}/settings`,

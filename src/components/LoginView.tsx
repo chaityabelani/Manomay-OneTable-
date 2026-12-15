@@ -63,6 +63,10 @@ export function LoginView() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mfaPin, setMfaPin] = useState("");
+  const [selectedVendorShopId, setSelectedVendorShopId] = useState("auto");
+  const [vendorOptions, setVendorOptions] = useState<
+    Array<{ id: string; stallNumber: string; name: string; cuisine: string }>
+  >([]);
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,6 +75,12 @@ export function LoginView() {
     fetch("/api/auth/role")
       .then((r) => r.json())
       .then((d) => setSession(d.session ?? null))
+      .catch(() => {});
+    fetch("/api/vendors/options")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.shops) setVendorOptions(d.shops);
+      })
       .catch(() => {});
   }, []);
 
@@ -92,7 +102,10 @@ export function LoginView() {
           role: selectedRole,
           email: email.trim(),
           password,
-          shopId: selectedRole === "vendor" ? "stall-03" : undefined,
+          shopId:
+            selectedRole === "vendor" && selectedVendorShopId !== "auto"
+              ? selectedVendorShopId
+              : undefined,
         }),
       });
       const data = await res.json();
@@ -299,6 +312,28 @@ export function LoginView() {
                 />
               </div>
             </div>
+
+            {selectedRole === "vendor" && vendorOptions.length > 0 && (
+              <div>
+                <label className="block mono-num text-[11px] uppercase text-[#6B645C] mb-1.5">
+                  Stall / Kitchen Counter
+                </label>
+                <select
+                  value={selectedVendorShopId}
+                  onChange={(e) => setSelectedVendorShopId(e.target.value)}
+                  className="min-h-[46px] mono-num w-full rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 text-xs font-medium focus:outline-none"
+                >
+                  <option value="auto">
+                    Auto-detect by Email (or Registered Account)
+                  </option>
+                  {vendorOptions.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.stallNumber} · {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             {selectedRole === "super-admin" && (
               <div>

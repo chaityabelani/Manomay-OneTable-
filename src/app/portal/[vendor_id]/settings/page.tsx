@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { Plus, Power, Save, Tag, Trash2, Wallet } from "lucide-react";
+import { Plus, Power, Save, Tag, Trash2, Upload, Wallet } from "lucide-react";
 import { DietMark } from "@/components/DietMark";
 import { FoodThumbnail } from "@/components/FoodThumbnail";
 import type {
@@ -42,7 +42,8 @@ export default function VendorProfileSettingsPage() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [savingDish, setSavingDish] = useState(false);
 
-  // Coupon & Payout fields
+  // Coupon, Bulk CSV & Payout fields
+  const [bulkCsv, setBulkCsv] = useState("");
   const [cpnCode, setCpnCode] = useState("");
   const [cpnValue, setCpnValue] = useState("");
   const [withdrawAmt, setWithdrawAmt] = useState("");
@@ -181,6 +182,43 @@ export default function VendorProfileSettingsPage() {
     });
     if (res.ok) {
       setNotice("Dish removed.");
+      void loadAll();
+    }
+  };
+
+  const handleBulkUpload = async () => {
+    const lines = bulkCsv
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+    const rows = lines
+      .map((line) => {
+        const [rawName, rawCat, rawPrice, rawStock, rawVeg] = line
+          .split(",")
+          .map((c) => c.trim());
+        if (!rawName || !Number(rawPrice)) return null;
+        return {
+          name: rawName,
+          category: rawCat || "Specials",
+          price: Number(rawPrice),
+          stockCount: Number(rawStock) || 40,
+          isVeg: rawVeg !== "false",
+        };
+      })
+      .filter(Boolean);
+    if (rows.length === 0) {
+      setNotice("Enter valid CSV lines: name,category,price,stock,isVeg");
+      return;
+    }
+    const res = await fetch("/api/vendor/products", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rows }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setBulkCsv("");
+      setNotice(`Imported ${data.count} dishes from CSV.`);
       void loadAll();
     }
   };
@@ -484,6 +522,33 @@ export default function VendorProfileSettingsPage() {
             ))}
           </tbody>
         </table>
+      </div>
+
+      {/* Bulk CSV Import */}
+      <div className="border border-[#EAE4DA] bg-[#FFFFFF] rounded-[4px] p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-serif text-lg font-bold flex items-center gap-2">
+            <Upload className="h-4 w-4 text-[#2D5A43]" />
+            <span>Bulk CSV Upload</span>
+          </h3>
+          <span className="mono-num text-[10px] text-[#6B645C]">
+            FORMAT: name,category,price,stock,isVeg
+          </span>
+        </div>
+        <textarea
+          rows={3}
+          value={bulkCsv}
+          onChange={(e) => setBulkCsv(e.target.value)}
+          placeholder={"Dish Name,Category,150,40,true\nSecond Dish,Category,120,25,false"}
+          className="w-full mono-num text-xs rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] p-3 focus:outline-none"
+        />
+        <button
+          type="button"
+          onClick={handleBulkUpload}
+          className="stamp-btn bg-[#2D5A43] text-[#FFFFFF] px-4 py-2 text-xs font-semibold"
+        >
+          Validate & Upsert CSV Batch
+        </button>
       </div>
 
       {/* 3. Coupons & Payouts */}

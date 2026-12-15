@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import {
   getProductById,
-  getShopById,
   listProducts,
   listShops,
+  resolveShopForSession,
   setShopRushOffset,
   toggleProductAvailability,
   toggleProductVeg,
@@ -30,7 +30,9 @@ export async function GET(req: NextRequest) {
 
   const [shops, products] = await Promise.all([
     tenantShopId && auth.session.role === "vendor"
-      ? getShopById(tenantShopId).then((s) => (s ? [s] : []))
+      ? resolveShopForSession({ ...auth.session, shopId: tenantShopId }).then(
+          (s) => (s ? [s] : [])
+        )
       : listShops(),
     listProducts({ shopId: tenantShopId, includeUnavailable: true }),
   ]);

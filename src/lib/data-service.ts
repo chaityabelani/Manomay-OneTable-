@@ -433,6 +433,49 @@ export async function getShopById(shopId: string): Promise<ShopDTO | null> {
   return getMemoryStore().shops.find((s) => s.id === shopId) ?? null;
 }
 
+/**
+ * Ensures a newly created vendor shop exists across serverless demo-memory lambdas
+ * by hydrating from the signed manomay_auth JWT session when needed.
+ */
+export async function resolveShopForSession(session: {
+  shopId?: string;
+  shopName?: string;
+  shopSlug?: string;
+  stallNumber?: string;
+  cuisine?: string;
+  parkId?: string;
+  name?: string;
+}): Promise<ShopDTO | null> {
+  if (!session.shopId) return null;
+  const existing = await getShopById(session.shopId);
+  if (existing) return existing;
+
+  if (!session.shopName) return null;
+  const hydrated: ShopDTO = {
+    id: session.shopId,
+    parkId: session.parkId || DEFAULT_PARK_ID,
+    slug: session.shopSlug || session.shopId,
+    stallNumber: session.stallNumber || "STALL-NEW",
+    name: session.shopName,
+    cuisine: session.cuisine || "Multi-Cuisine",
+    tagline: "Freshly prepared food-park stall",
+    bio: session.name
+      ? `Independent kitchen operated by ${session.name}, serving freshly prepared ${session.cuisine || "house specialties"}.`
+      : "",
+    isVegOnly: false,
+    isOpen: true,
+    rushMinutesOffset: 0,
+    rating: 4.8,
+    commissionPct: 8,
+    verificationStatus: "verified",
+  };
+  const mem = getMemoryStore();
+  if (!mem.shops.some((s) => s.id === hydrated.id)) {
+    mem.shops.push(hydrated);
+  }
+  return hydrated;
+}
+
 export async function getVendorProfileBySlug(slug: string): Promise<{
   shop: ShopDTO;
   products: ProductDTO[];

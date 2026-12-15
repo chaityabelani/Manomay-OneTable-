@@ -46,6 +46,10 @@ export async function POST(req: NextRequest) {
       name: result.user.name,
       role: result.user.role,
       shopId: result.user.shopId,
+      shopName: result.user.shopName,
+      shopSlug: result.user.shopSlug,
+      stallNumber: result.user.stallNumber,
+      cuisine: result.user.cuisine,
       parkId: result.user.parkId,
     });
 

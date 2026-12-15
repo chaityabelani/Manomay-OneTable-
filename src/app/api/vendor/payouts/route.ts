@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { getShopById } from "@/lib/data-service";
+import { resolveShopForSession } from "@/lib/data-service";
 import {
   createPayoutRequest,
   getVendorLedgerSummary,
@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
   }
 
   const shopId = auth.session.shopId || "stall-03";
-  const shop = await getShopById(shopId);
+  const shop = await resolveShopForSession({ ...auth.session, shopId });
   const res = await createPayoutRequest({
     shopId,
     shopName: shop?.name || "Food Stall",
