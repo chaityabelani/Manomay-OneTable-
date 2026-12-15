@@ -50,7 +50,9 @@ export async function POST(req: NextRequest) {
     });
 
     const redirectTo =
-      result.user.role === "vendor" ? "/vendor" : "/menu?table=08";
+      result.user.role === "vendor"
+        ? `/portal/${encodeURIComponent(result.user.shopId || "stall-03")}/dashboard`
+        : "/menu?table=08";
 
     const res = NextResponse.json(
       {

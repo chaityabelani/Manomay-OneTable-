@@ -564,6 +564,17 @@ export async function listProducts(filters?: {
   });
 }
 
+export async function getProductById(productId: string): Promise<ProductDTO | null> {
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    const { rows } = await pool.query("SELECT * FROM products WHERE id = $1 LIMIT 1", [
+      productId,
+    ]);
+    return rows[0] ? rowToProduct(rows[0]) : null;
+  }
+  return getMemoryStore().products.find((p) => p.id === productId) ?? null;
+}
+
 export async function toggleProductAvailability(
   productId: string,
   isAvailable: boolean
@@ -617,6 +628,60 @@ export async function setShopRushOffset(
   const shop = getMemoryStore().shops.find((s) => s.id === shopId);
   if (!shop) return null;
   shop.rushMinutesOffset = clamped;
+  return { ...shop };
+}
+
+export async function updateShopProfile(
+  shopId: string,
+  patch: Partial<Pick<ShopDTO, "name" | "cuisine" | "tagline" | "bio" | "slug" | "isOpen" | "isVegOnly">>
+): Promise<ShopDTO | null> {
+  const cleanSlug = patch.slug
+    ? patch.slug
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, "-")
+        .replace(/^-|-$/g, "")
+    : undefined;
+
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    const current = await getShopById(shopId);
+    if (!current) return null;
+    const next = {
+      name: patch.name?.trim() || current.name,
+      cuisine: patch.cuisine?.trim() || current.cuisine,
+      tagline: patch.tagline?.trim() ?? current.tagline,
+      bio: patch.bio?.trim() ?? current.bio ?? "",
+      slug: cleanSlug || current.slug || current.id,
+      isOpen: typeof patch.isOpen === "boolean" ? patch.isOpen : current.isOpen,
+      isVegOnly: typeof patch.isVegOnly === "boolean" ? patch.isVegOnly : current.isVegOnly,
+    };
+    const { rows } = await pool.query(
+      `UPDATE shops
+       SET name = $2, cuisine = $3, tagline = $4, bio = $5, slug = $6, is_open = $7, is_veg_only = $8
+       WHERE id = $1 RETURNING *`,
+      [
+        shopId,
+        next.name,
+        next.cuisine,
+        next.tagline,
+        next.bio,
+        next.slug,
+        next.isOpen,
+        next.isVegOnly,
+      ]
+    );
+    return rows[0] ? rowToShop(rows[0]) : null;
+  }
+
+  const shop = getMemoryStore().shops.find((s) => s.id === shopId);
+  if (!shop) return null;
+  if (patch.name?.trim()) shop.name = patch.name.trim();
+  if (patch.cuisine?.trim()) shop.cuisine = patch.cuisine.trim();
+  if (typeof patch.tagline === "string") shop.tagline = patch.tagline.trim();
+  if (typeof patch.bio === "string") shop.bio = patch.bio.trim();
+  if (cleanSlug) shop.slug = cleanSlug;
+  if (typeof patch.isOpen === "boolean") shop.isOpen = patch.isOpen;
+  if (typeof patch.isVegOnly === "boolean") shop.isVegOnly = patch.isVegOnly;
   return { ...shop };
 }
 
@@ -1104,6 +1169,17 @@ export async function getOrderGroupWithOrders(
   if (!group) return null;
   const orders = mem.orders.filter((o) => o.orderGroupId === group.id);
   return { ...group, orders };
+}
+
+export async function getOrderById(orderId: string): Promise<OrderDTO | null> {
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    const { rows } = await pool.query("SELECT * FROM orders WHERE id = $1 LIMIT 1", [
+      orderId,
+    ]);
+    return rows[0] ? rowToOrder(rows[0]) : null;
+  }
+  return getMemoryStore().orders.find((o) => o.id === orderId) ?? null;
 }
 
 export async function listOrders(filters?: {

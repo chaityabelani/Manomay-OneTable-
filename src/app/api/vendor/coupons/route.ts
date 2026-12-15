@@ -14,7 +14,10 @@ export async function GET(req: NextRequest) {
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
-  const shopId = req.nextUrl.searchParams.get("shopId") || "all";
+  const shopId =
+    auth.session.role === "vendor"
+      ? auth.session.shopId || "stall-03"
+      : req.nextUrl.searchParams.get("shopId") || "all";
   const coupons = await listCoupons(shopId);
   return NextResponse.json({ coupons });
 }
@@ -41,7 +44,8 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
-  const coupon = await createCoupon(parsed.data);
+  const shopId = auth.session.shopId || "stall-03";
+  const coupon = await createCoupon({ ...parsed.data, shopId });
   return NextResponse.json({ coupon }, { status: 201 });
 }
 
@@ -54,6 +58,13 @@ export async function PATCH(req: NextRequest) {
   if (!body.id) {
     return NextResponse.json({ error: "Missing coupon id" }, { status: 400 });
   }
-  await toggleCouponActive(body.id, Boolean(body.active));
+  const ok = await toggleCouponActive(
+    String(body.id),
+    Boolean(body.active),
+    auth.session.shopId || "stall-03"
+  );
+  if (!ok) {
+    return NextResponse.json({ error: "Coupon not found for your stall" }, { status: 404 });
+  }
   return NextResponse.json({ ok: true });
 }

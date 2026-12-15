@@ -25,6 +25,7 @@ const ROLE_RULES: Array<{ prefix: string; allowedRoles: string[] }> = [
   { prefix: "/checkout", allowedRoles: ["customer", "super-admin"] },
   { prefix: "/confirmation", allowedRoles: ["customer", "super-admin"] },
   { prefix: "/vendor", allowedRoles: ["vendor"] },
+  { prefix: "/portal", allowedRoles: ["vendor"] },
   { prefix: "/admin", allowedRoles: ["super-admin"] },
   { prefix: "/park", allowedRoles: ["customer", "vendor", "super-admin"] },
   { prefix: "/home", allowedRoles: ["customer", "vendor", "super-admin"] },
@@ -38,18 +39,42 @@ export async function middleware(req: NextRequest) {
     pathname === "/vendors" ||
     pathname.startsWith("/vendors/")
   ) {
-    return NextResponse.next();
+    // Tenant isolation for /portal/[vendor_id]/* and redirect legacy /vendor
+  if (role === "vendor" && pathname === "/vendor") {
+    const dest = req.nextUrl.clone();
+    dest.pathname = `/portal/${encodeURIComponent(shopId || "stall-03")}/dashboard`;
+    return NextResponse.redirect(dest);
+  }
+
+  if (pathname.startsWith("/portal")) {
+    const routeVendorId = decodeURIComponent(pathname.split("/")[2] || "");
+    if (!shopId) {
+      const loginUrl = req.nextUrl.clone();
+      loginUrl.pathname = "/login/vendor";
+      return NextResponse.redirect(loginUrl);
+    }
+    if (!routeVendorId || routeVendorId !== shopId) {
+      const ownPortal = req.nextUrl.clone();
+      ownPortal.pathname = `/portal/${encodeURIComponent(shopId)}/dashboard`;
+      return NextResponse.redirect(ownPortal);
+    }
+  }
+
+  return NextResponse.next();
   }
 
   const token = req.cookies.get(COOKIE_NAME)?.value;
   let role: string | null = null;
+  let shopId: string | null = null;
 
   if (token) {
     try {
       const { payload } = await jwtVerify(token, getJwtSecret());
       role = typeof payload.role === "string" ? payload.role : null;
+      shopId = typeof payload.shopId === "string" ? payload.shopId : null;
     } catch {
       role = null;
+      shopId = null;
     }
   }
 
@@ -73,6 +98,27 @@ export async function middleware(req: NextRequest) {
     loginUrl.searchParams.set("denied", role);
     loginUrl.searchParams.set("next", pathname);
     return NextResponse.redirect(loginUrl);
+  }
+
+  // Tenant isolation for /portal/[vendor_id]/* and redirect legacy /vendor
+  if (role === "vendor" && pathname === "/vendor") {
+    const dest = req.nextUrl.clone();
+    dest.pathname = `/portal/${encodeURIComponent(shopId || "stall-03")}/dashboard`;
+    return NextResponse.redirect(dest);
+  }
+
+  if (pathname.startsWith("/portal")) {
+    const routeVendorId = decodeURIComponent(pathname.split("/")[2] || "");
+    if (!shopId) {
+      const loginUrl = req.nextUrl.clone();
+      loginUrl.pathname = "/login/vendor";
+      return NextResponse.redirect(loginUrl);
+    }
+    if (!routeVendorId || routeVendorId !== shopId) {
+      const ownPortal = req.nextUrl.clone();
+      ownPortal.pathname = `/portal/${encodeURIComponent(shopId)}/dashboard`;
+      return NextResponse.redirect(ownPortal);
+    }
   }
 
   return NextResponse.next();

@@ -57,11 +57,18 @@ export async function POST(req: NextRequest) {
         shopId: authResult.user.shopId,
         parkId: authResult.user.parkId,
       });
+      const resolvedShopId = authResult.user.shopId || "stall-03";
       const res = NextResponse.json({
         ok: true,
         role: authResult.user.role,
         name: authResult.user.name,
         shopId: authResult.user.shopId,
+        redirectTo:
+          authResult.user.role === "vendor"
+            ? `/portal/${encodeURIComponent(resolvedShopId)}/dashboard`
+            : authResult.user.role === "super-admin"
+              ? "/admin"
+              : "/menu?table=08",
       });
       res.cookies.set(AUTH_COOKIE_NAME, token, {
         httpOnly: true,
@@ -85,6 +92,8 @@ export async function POST(req: NextRequest) {
           ? "Rajesh Sharma"
           : "Aarav Mehta");
 
+  const assignedShopId = role === "vendor" ? shopId || "stall-03" : undefined;
+
   const token = await signRoleToken({
     userId:
       role === "super-admin"
@@ -94,11 +103,22 @@ export async function POST(req: NextRequest) {
           : "usr-customer",
     name: resolvedName,
     role: role as UserRole,
-    shopId: role === "vendor" ? shopId || "stall-03" : undefined,
+    shopId: assignedShopId,
     parkId: "park-indiranagar-01",
   });
 
-  const res = NextResponse.json({ ok: true, role, name: resolvedName });
+  const res = NextResponse.json({
+    ok: true,
+    role,
+    name: resolvedName,
+    shopId: assignedShopId,
+    redirectTo:
+      role === "vendor"
+        ? `/portal/${encodeURIComponent(assignedShopId!)}/dashboard`
+        : role === "super-admin"
+          ? "/admin"
+          : "/menu?table=08",
+  });
   res.cookies.set(AUTH_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",

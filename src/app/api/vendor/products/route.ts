@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { getProductById } from "@/lib/data-service";
 import {
   createVendorProduct,
   deleteVendorProduct,
@@ -10,7 +11,7 @@ import {
 export const dynamic = "force-dynamic";
 
 const CreateProductSchema = z.object({
-  shopId: z.string().min(1),
+  shopId: z.string().optional(),
   name: z.string().min(1),
   description: z.string().optional(),
   category: z.string().min(1),
@@ -36,7 +37,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const product = await createVendorProduct(parsed.data);
+  // Always enforce session shopId
+  const shopId = auth.session.shopId || "stall-03";
+  const product = await createVendorProduct({
+    ...parsed.data,
+    shopId,
+  });
   return NextResponse.json({ product }, { status: 201 });
 }
 
@@ -50,7 +56,16 @@ export async function PATCH(req: NextRequest) {
   if (!body.id) {
     return NextResponse.json({ error: "Missing product id" }, { status: 400 });
   }
-  const updated = await updateVendorProduct(body.id, {
+
+  const existing = await getProductById(String(body.id));
+  if (!existing) {
+    return NextResponse.json({ error: "Product not found" }, { status: 404 });
+  }
+  if (auth.session.shopId && existing.shopId !== auth.session.shopId) {
+    return NextResponse.json({ error: "Forbidden: cross-vendor edit" }, { status: 403 });
+  }
+
+  const updated = await updateVendorProduct(String(body.id), {
     name: body.name,
     price: typeof body.price === "number" ? body.price : undefined,
     stockCount: typeof body.stockCount === "number" ? body.stockCount : undefined,
@@ -76,12 +91,18 @@ export async function DELETE(req: NextRequest) {
   if (!id) {
     return NextResponse.json({ error: "Missing product id" }, { status: 400 });
   }
+
+  const existing = await getProductById(id);
+  if (existing && auth.session.shopId && existing.shopId !== auth.session.shopId) {
+    return NextResponse.json({ error: "Forbidden: cross-vendor delete" }, { status: 403 });
+  }
+
   const ok = await deleteVendorProduct(id);
   return NextResponse.json({ ok });
 }
 
 const BulkSchema = z.object({
-  shopId: z.string().min(1),
+  shopId: z.string().optional(),
   rows: z.array(
     z.object({
       name: z.string().min(1),
@@ -108,11 +129,12 @@ export async function PUT(req: NextRequest) {
     );
   }
 
+  const shopId = auth.session.shopId || "stall-03";
   const created = [];
   for (const row of parsed.data.rows) {
     created.push(
       await createVendorProduct({
-        shopId: parsed.data.shopId,
+        shopId,
         ...row,
       })
     );

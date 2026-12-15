@@ -522,14 +522,26 @@ export async function createCoupon(input: {
   return coupon;
 }
 
-export async function toggleCouponActive(id: string, active: boolean): Promise<void> {
+export async function toggleCouponActive(
+  id: string,
+  active: boolean,
+  expectedShopId?: string
+): Promise<boolean> {
   const pool = await ensureSupabasePool();
   if (pool) {
-    await pool.query("UPDATE coupons SET active = $2 WHERE id = $1", [id, active]);
-  } else {
-    const c = getMemoryStore().coupons.find((x) => x.id === id);
-    if (c) c.active = active;
+    const res = expectedShopId
+      ? await pool.query(
+          "UPDATE coupons SET active = $2 WHERE id = $1 AND shop_id = $3",
+          [id, active, expectedShopId]
+        )
+      : await pool.query("UPDATE coupons SET active = $2 WHERE id = $1", [id, active]);
+    return (res.rowCount ?? 0) > 0;
   }
+  const c = getMemoryStore().coupons.find((x) => x.id === id);
+  if (!c) return false;
+  if (expectedShopId && c.shopId !== expectedShopId) return false;
+  c.active = active;
+  return true;
 }
 
 export async function listPayoutRequests(shopId?: string): Promise<PayoutRequestDTO[]> {

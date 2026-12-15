@@ -18,6 +18,7 @@ export function BroadsheetHeader() {
   const [mounted, setMounted] = useState(false);
   const [role, setRole] = useState<UserRole | null>(null);
   const [userName, setUserName] = useState<string | null>(null);
+  const [shopId, setShopId] = useState<string | null>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -26,6 +27,7 @@ export function BroadsheetHeader() {
       .then((d) => {
         setRole(d.session?.role ?? null);
         setUserName(d.session?.name ?? null);
+        setShopId(d.session?.shopId ?? null);
       })
       .catch(() => {});
   }, [pathname]);
@@ -34,6 +36,7 @@ export function BroadsheetHeader() {
     await fetch("/api/auth/role", { method: "DELETE" });
     setRole(null);
     setUserName(null);
+    setShopId(null);
     router.push("/");
     router.refresh();
   };
@@ -57,7 +60,11 @@ export function BroadsheetHeader() {
       : role === "vendor"
         ? [
             { href: "/home", label: "Home", match: "/home" },
-            { href: "/vendor", label: "Vendor Portal", match: "/vendor" },
+            {
+              href: `/portal/${encodeURIComponent(shopId || "stall-03")}/dashboard`,
+              label: "Vendor Portal",
+              match: "/portal",
+            },
             { href: "/vendors", label: "Vendors", match: "/vendors" },
             { href: "/park/park-indiranagar-01/board", label: "TV Board", match: "/board" },
           ]

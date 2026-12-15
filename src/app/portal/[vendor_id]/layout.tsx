@@ -1,0 +1,36 @@
+import React from "react";
+import { notFound, redirect } from "next/navigation";
+import { VendorPortalShell } from "@/components/VendorPortalShell";
+import { getCurrentSession } from "@/lib/auth";
+import { getShopById } from "@/lib/data-service";
+
+export const dynamic = "force-dynamic";
+
+interface PortalLayoutProps {
+  children: React.ReactNode;
+  params: Promise<{ vendor_id: string }>;
+}
+
+export default async function VendorPortalLayout({
+  children,
+  params,
+}: PortalLayoutProps) {
+  const { vendor_id } = await params;
+  const session = await getCurrentSession();
+
+  if (!session || session.role !== "vendor") {
+    redirect("/login/vendor");
+  }
+
+  const assignedShopId = session.shopId || "stall-03";
+  if (decodeURIComponent(vendor_id) !== assignedShopId) {
+    redirect(`/portal/${encodeURIComponent(assignedShopId)}/dashboard`);
+  }
+
+  const shop = await getShopById(assignedShopId);
+  if (!shop) {
+    notFound();
+  }
+
+  return <VendorPortalShell shop={shop}>{children}</VendorPortalShell>;
+}

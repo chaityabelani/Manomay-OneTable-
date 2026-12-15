@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import {
+  getProductById,
+  getShopById,
   listProducts,
   listShops,
   setShopRushOffset,
   toggleProductAvailability,
   toggleProductVeg,
+  updateShopProfile,
 } from "@/lib/data-service";
 
 export const dynamic = "force-dynamic";
@@ -15,11 +18,23 @@ export async function GET(req: NextRequest) {
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
-  const shopId = req.nextUrl.searchParams.get("shopId") || undefined;
+
+  // Strict vendor tenant isolation: vendors only see their own stall
+  const requestedShopId = req.nextUrl.searchParams.get("shopId") || undefined;
+  const tenantShopId =
+    auth.session.role === "vendor"
+      ? auth.session.shopId || "stall-03"
+      : requestedShopId === "all"
+        ? undefined
+        : requestedShopId;
+
   const [shops, products] = await Promise.all([
-    listShops(),
-    listProducts({ shopId: shopId === "all" ? undefined : shopId, includeUnavailable: true }),
+    tenantShopId && auth.session.role === "vendor"
+      ? getShopById(tenantShopId).then((s) => (s ? [s] : []))
+      : listShops(),
+    listProducts({ shopId: tenantShopId, includeUnavailable: true }),
   ]);
+
   return NextResponse.json({ shops, products });
 }
 
@@ -28,26 +43,61 @@ export async function PATCH(req: NextRequest) {
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
+
+  const vendorShopId =
+    auth.session.role === "vendor" ? auth.session.shopId || "stall-03" : undefined;
+
   try {
     const body = await req.json();
+
     if (body.action === "toggle_86" && body.productId) {
+      if (vendorShopId) {
+        const prod = await getProductById(body.productId);
+        if (prod && prod.shopId !== vendorShopId) {
+          return NextResponse.json({ error: "Forbidden: cross-vendor edit" }, { status: 403 });
+        }
+      }
       const updated = await toggleProductAvailability(
         body.productId,
         Boolean(body.isAvailable)
       );
       return NextResponse.json({ product: updated });
     }
+
     if (body.action === "toggle_veg" && body.productId) {
+      if (vendorShopId) {
+        const prod = await getProductById(body.productId);
+        if (prod && prod.shopId !== vendorShopId) {
+          return NextResponse.json({ error: "Forbidden: cross-vendor edit" }, { status: 403 });
+        }
+      }
       const updated = await toggleProductVeg(body.productId, Boolean(body.isVeg));
       return NextResponse.json({ product: updated });
     }
-    if (body.action === "set_rush" && body.shopId) {
+
+    if (body.action === "set_rush" && (vendorShopId || body.shopId)) {
+      const targetShopId = vendorShopId || String(body.shopId);
       const updated = await setShopRushOffset(
-        body.shopId,
+        targetShopId,
         Number(body.rushMinutesOffset ?? 0)
       );
       return NextResponse.json({ shop: updated });
     }
+
+    if (body.action === "update_profile" && (vendorShopId || body.shopId)) {
+      const targetShopId = vendorShopId || String(body.shopId);
+      const updated = await updateShopProfile(targetShopId, {
+        name: typeof body.name === "string" ? body.name : undefined,
+        cuisine: typeof body.cuisine === "string" ? body.cuisine : undefined,
+        tagline: typeof body.tagline === "string" ? body.tagline : undefined,
+        bio: typeof body.bio === "string" ? body.bio : undefined,
+        slug: typeof body.slug === "string" ? body.slug : undefined,
+        isOpen: typeof body.isOpen === "boolean" ? body.isOpen : undefined,
+        isVegOnly: typeof body.isVegOnly === "boolean" ? body.isVegOnly : undefined,
+      });
+      return NextResponse.json({ shop: updated });
+    }
+
     return NextResponse.json({ error: "Unsupported catalog action" }, { status: 400 });
   } catch (err) {
     console.error("[PATCH /api/vendor/catalog]", err);

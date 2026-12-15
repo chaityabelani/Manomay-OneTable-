@@ -10,7 +10,10 @@ export async function GET(req: NextRequest) {
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
-  const shopId = req.nextUrl.searchParams.get("shopId") || "all";
+  const shopId =
+    auth.session.role === "vendor"
+      ? auth.session.shopId || "stall-03"
+      : req.nextUrl.searchParams.get("shopId") || "all";
   const [orders, shops] = await Promise.all([
     listOrders({ shopId }),
     listShops(),

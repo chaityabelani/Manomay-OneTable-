@@ -16,7 +16,10 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  const shopId = req.nextUrl.searchParams.get("shopId") || "stall-03";
+  const shopId =
+    auth.session.role === "vendor"
+      ? auth.session.shopId || "stall-03"
+      : req.nextUrl.searchParams.get("shopId") || "stall-03";
   const [ledger, payouts] = await Promise.all([
     getVendorLedgerSummary(shopId),
     listPayoutRequests(shopId),
@@ -25,7 +28,7 @@ export async function GET(req: NextRequest) {
 }
 
 const PayoutSchema = z.object({
-  shopId: z.string().min(1),
+  shopId: z.string().optional(),
   amount: z.number().positive(),
   destination: z.string().min(4),
 });
@@ -45,9 +48,10 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const shop = await getShopById(parsed.data.shopId);
+  const shopId = auth.session.shopId || "stall-03";
+  const shop = await getShopById(shopId);
   const res = await createPayoutRequest({
-    shopId: parsed.data.shopId,
+    shopId,
     shopName: shop?.name || "Food Stall",
     amount: parsed.data.amount,
     destination: parsed.data.destination,

@@ -105,13 +105,25 @@ export function OrderNotificationProvider({
   const pathname = usePathname();
   const tableNumber = useCartStore((s) => s.tableNumber);
   const [role, setRole] = useState<UserRole | null>(null);
+  const [shopId, setShopId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<NotificationDTO[]>([]);
   const [history, setHistory] = useState<NotificationDTO[]>([]);
   const seenKeys = useRef<Set<string>>(new Set());
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
-  const isAuthPage = pathname === "/" || pathname === "/login";
-  const isVendorView = pathname.startsWith("/vendor") || role === "vendor";
+  const isAuthPage =
+    pathname === "/" ||
+    pathname === "/login" ||
+    pathname.startsWith("/login/") ||
+    pathname.startsWith("/signup/");
+
+  const portalMatch = pathname.match(/^\/portal\/([^/]+)/);
+  const activeVendorShopId =
+    (portalMatch ? decodeURIComponent(portalMatch[1]) : null) || shopId;
+  const isVendorView =
+    pathname.startsWith("/portal/") ||
+    pathname.startsWith("/vendor") ||
+    role === "vendor";
   const isConsumerView = !isAuthPage && !isVendorView && role !== "super-admin";
 
   const dismissToast = useCallback((id: string) => {
@@ -150,7 +162,6 @@ export function OrderNotificationProvider({
     [dismissToast, isVendorView]
   );
 
-  // Clear all pending auto-dismiss timers on unmount
   useEffect(() => {
     const timers = timersRef.current;
     return () => {
@@ -159,10 +170,10 @@ export function OrderNotificationProvider({
     };
   }, []);
 
-  // Resolve current authenticated role whenever navigating between views
   useEffect(() => {
     if (isAuthPage) {
       setRole(null);
+      setShopId(null);
       setToasts([]);
       return;
     }
@@ -173,10 +184,14 @@ export function OrderNotificationProvider({
       .then((data) => {
         if (!cancelled) {
           setRole(data?.session?.role ?? null);
+          setShopId(data?.session?.shopId ?? null);
         }
       })
       .catch(() => {
-        if (!cancelled) setRole(null);
+        if (!cancelled) {
+          setRole(null);
+          setShopId(null);
+        }
       });
 
     return () => {
@@ -184,16 +199,16 @@ export function OrderNotificationProvider({
     };
   }, [pathname, isAuthPage]);
 
-  // Role-scoped live notifications:
-  // - Vendor side: "placed" (Order Received)
-  // - Consumer side: "ready" (Order Ready / Pick Up)
   useEffect(() => {
     if (isAuthPage) return;
     if (!isVendorView && (!isConsumerView || !tableNumber)) return;
+    if (isVendorView && !activeVendorShopId) return;
 
     const notifyFromOrders = (serverOrders: OrderDTO[]) => {
-      if (isVendorView) {
-        const merged = mergeWithLiveLedger(serverOrders);
+      if (isVendorView && activeVendorShopId) {
+        const merged = mergeWithLiveLedger(serverOrders, {
+          shopId: activeVendorShopId,
+        });
         const placedOrders = merged.filter((o) => o.status === "placed");
         placedOrders.slice(0, 3).forEach((order) => {
           enqueueToast(buildPlacedNotification(order), "vendor");
@@ -207,11 +222,10 @@ export function OrderNotificationProvider({
       }
     };
 
-    // Instant check against local live-sync ledger (catches orders placed before switching views)
     notifyFromOrders([]);
 
     const streamUrl = isVendorView
-      ? "/api/events/stream"
+      ? `/api/events/stream?shopId=${encodeURIComponent(activeVendorShopId!)}`
       : `/api/events/stream?table=${encodeURIComponent(tableNumber)}`;
     const es = new EventSource(streamUrl);
 
@@ -232,9 +246,12 @@ export function OrderNotificationProvider({
     };
 
     const unsubSync = subscribeLiveSync((msg) => {
-      if (isVendorView && msg.type === "orders_placed") {
+      if (isVendorView && msg.type === "orders_placed" && activeVendorShopId) {
         msg.orders
-          .filter((order) => order.status === "placed")
+          .filter(
+            (order) =>
+              order.status === "placed" && order.shopId === activeVendorShopId
+          )
           .forEach((order) => {
             enqueueToast(buildPlacedNotification(order), "vendor");
           });
@@ -270,7 +287,14 @@ export function OrderNotificationProvider({
       unsubSync();
       clearInterval(pollInterval);
     };
-  }, [isAuthPage, isVendorView, isConsumerView, tableNumber, enqueueToast]);
+  }, [
+    isAuthPage,
+    isVendorView,
+    isConsumerView,
+    activeVendorShopId,
+    tableNumber,
+    enqueueToast,
+  ]);
 
   return (
     <NotificationContext.Provider

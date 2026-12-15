@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { ensureSupabasePool } from "@/lib/data-service";
+import { ensureSupabasePool, getShopById } from "@/lib/data-service";
 import { subscribeManomayEvents, type ManomayStreamEvent } from "@/lib/events";
 import { normalizeTableCode } from "@/lib/table-session";
 
@@ -13,6 +13,8 @@ export async function GET(req: NextRequest) {
   const tableFilter = req.nextUrl.searchParams.get("table")
     ? normalizeTableCode(req.nextUrl.searchParams.get("table"))
     : null;
+  const shopIdFilter = req.nextUrl.searchParams.get("shopId")?.trim() || null;
+  const targetShop = shopIdFilter ? await getShopById(shopIdFilter) : null;
 
   const encoder = new TextEncoder();
 
@@ -34,6 +36,13 @@ export async function GET(req: NextRequest) {
       const send = (event: ManomayStreamEvent) => {
         if (event.type === "order_updated") {
           if (tableFilter && event.payload.tableNumber !== tableFilter) {
+            return;
+          }
+          if (
+            targetShop &&
+            event.payload.shopName !== targetShop.name &&
+            event.payload.stallNumber !== targetShop.stallNumber
+          ) {
             return;
           }
           if (seenNotifIds.has(event.payload.id)) {

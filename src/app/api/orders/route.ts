@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/auth";
 import {
   createSplitOrderGroup,
   ensureSupabasePool,
+  getOrderById,
   getOrderGroupWithOrders,
   listOrders,
   listRecentNotifications,
@@ -19,7 +20,11 @@ export async function GET(req: NextRequest) {
   }
   const { searchParams } = req.nextUrl;
   const groupId = searchParams.get("groupId");
-  const shopId = searchParams.get("shopId") || undefined;
+  // Strict tenant isolation: Vendors can ONLY read their own stall's orders
+  const shopId =
+    auth.session.role === "vendor"
+      ? auth.session.shopId || "stall-03"
+      : searchParams.get("shopId") || undefined;
   const tableNumber = searchParams.get("table") || undefined;
   const parkId = searchParams.get("parkId") || undefined;
 
@@ -62,6 +67,16 @@ export async function PATCH(req: NextRequest) {
         { error: parsed.error.issues[0]?.message || "Invalid status update" },
         { status: 400 }
       );
+    }
+
+    if (auth.session.role === "vendor") {
+      const targetOrder = await getOrderById(parsed.data.orderId);
+      if (targetOrder && auth.session.shopId && targetOrder.shopId !== auth.session.shopId) {
+        return NextResponse.json(
+          { error: "Forbidden: cannot modify another vendor's order" },
+          { status: 403 }
+        );
+      }
     }
 
     const [updated, pool] = await Promise.all([

@@ -101,9 +101,10 @@ export function LoginView() {
         return;
       }
 
-      const fallbackDest = ROLE_CONFIG[selectedRole].defaultDest;
+      const fallbackDest =
+        data.redirectTo || ROLE_CONFIG[selectedRole].defaultDest;
       const dest =
-        nextPath && (!required || required === selectedRole)
+        nextPath && (!required || required === selectedRole) && selectedRole !== "vendor"
           ? nextPath
           : fallbackDest;
       router.push(dest);
@@ -201,7 +202,7 @@ export function LoginView() {
                 )}
                 {session.role === "vendor" && (
                   <Link
-                    href="/vendor"
+                    href={`/portal/${encodeURIComponent(session.shopId || "stall-03")}/dashboard`}
                     className="stamp-btn bg-[#C84B31] text-[#FFFFFF] px-3.5 py-2 text-xs font-semibold"
                   >
                     Enter Vendor Portal →
