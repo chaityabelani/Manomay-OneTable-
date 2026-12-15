@@ -39,28 +39,7 @@ export async function middleware(req: NextRequest) {
     pathname === "/vendors" ||
     pathname.startsWith("/vendors/")
   ) {
-    // Tenant isolation for /portal/[vendor_id]/* and redirect legacy /vendor
-  if (role === "vendor" && pathname === "/vendor") {
-    const dest = req.nextUrl.clone();
-    dest.pathname = `/portal/${encodeURIComponent(shopId || "stall-03")}/dashboard`;
-    return NextResponse.redirect(dest);
-  }
-
-  if (pathname.startsWith("/portal")) {
-    const routeVendorId = decodeURIComponent(pathname.split("/")[2] || "");
-    if (!shopId) {
-      const loginUrl = req.nextUrl.clone();
-      loginUrl.pathname = "/login/vendor";
-      return NextResponse.redirect(loginUrl);
-    }
-    if (!routeVendorId || routeVendorId !== shopId) {
-      const ownPortal = req.nextUrl.clone();
-      ownPortal.pathname = `/portal/${encodeURIComponent(shopId)}/dashboard`;
-      return NextResponse.redirect(ownPortal);
-    }
-  }
-
-  return NextResponse.next();
+    return NextResponse.next();
   }
 
   const token = req.cookies.get(COOKIE_NAME)?.value;
