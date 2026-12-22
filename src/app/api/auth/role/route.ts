@@ -137,7 +137,8 @@ export async function POST(req: NextRequest) {
     if (
       !email ||
       email.trim().toLowerCase() !== adminCfg.email ||
-      password !== adminCfg.password
+      !password ||
+      password.trim() !== adminCfg.password.trim()
     ) {
       return NextResponse.json(
         { error: "Invalid Admin email or password." },

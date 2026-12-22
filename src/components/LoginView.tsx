@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, KeyRound, Lock, LogOut, ShieldCheck, Store, User } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, KeyRound, Lock, LogOut, ShieldCheck, Store, User } from "lucide-react";
 import type { UserRole } from "@/types/manomay";
 
 interface SessionInfo {
@@ -70,6 +70,7 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
   );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [mfaPin, setMfaPin] = useState("");
   const [selectedVendorShopId, setSelectedVendorShopId] = useState("auto");
   const [vendorOptions, setVendorOptions] = useState<
@@ -99,6 +100,8 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
   const switchRole = (role: UserRole) => {
     setSelectedRole(role);
     setError(null);
+    setPassword("");
+    setMfaPin("");
   };
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -322,7 +325,7 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
               <div className="min-h-[46px] flex items-center gap-2 rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3">
                 <KeyRound className="h-4 w-4 text-[#6B645C] shrink-0" />
                 <input
-                  type="password"
+                  type={showPassword ? "text" : "password"}
                   required
                   minLength={4}
                   value={password}
@@ -331,6 +334,18 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
                   autoComplete="current-password"
                   className="w-full bg-transparent text-sm focus:outline-none"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="text-[#6B645C] hover:text-[#1E1B18] p-1"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
               </div>
             </div>
 
