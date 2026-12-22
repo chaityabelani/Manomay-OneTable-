@@ -62,7 +62,7 @@ export function useVendorOrders(vendorId: string) {
       if (document.visibilityState === "visible") {
         void fetchOrders(false);
       }
-    }, 4000);
+    }, 10_000);
 
     return () => {
       es.close();

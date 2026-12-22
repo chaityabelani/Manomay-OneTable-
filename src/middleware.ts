@@ -109,7 +109,9 @@ export async function middleware(req: NextRequest) {
   // Tenant isolation for /portal/[vendor_id]/* and redirect legacy /vendor
   if (role === "vendor" && pathname === "/vendor") {
     const dest = req.nextUrl.clone();
-    dest.pathname = `/portal/${encodeURIComponent(shopId || "stall-03")}/dashboard`;
+    dest.pathname = shopId
+      ? `/portal/${encodeURIComponent(shopId)}/dashboard`
+      : "/signup/vendor";
     return NextResponse.redirect(dest);
   }
 

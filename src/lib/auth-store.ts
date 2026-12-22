@@ -2,7 +2,9 @@ import {
   ensureSupabasePool,
   getMemoryStore,
   getShopById,
+  hydrateCatalogFromStorage,
   listShops,
+  persistCatalogToStorage,
 } from "@/lib/data-service";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import {
@@ -58,7 +60,7 @@ export async function resolveVendorShopForLogin(
     if (matched) return matched;
   }
 
-  return shops.find((s) => s.id === "stall-03") ?? shops[0] ?? null;
+  return shops[0] ?? null;
 }
 
 export async function registerAccount(input: {
@@ -195,6 +197,7 @@ export async function registerAccount(input: {
   }
 
   // Fallback demo-memory registration when Postgres pool is unavailable
+  await hydrateCatalogFromStorage(true);
   const mem = getMemoryStore();
   if (sbSignup.skipped && mem.users.some((u) => u.email.toLowerCase() === normalizedEmail)) {
     return {
@@ -240,6 +243,9 @@ export async function registerAccount(input: {
     mem.users.unshift(newUser);
   }
   mem.passwordHashes[normalizedEmail] = passwordHash;
+  if (input.role === "vendor") {
+    await persistCatalogToStorage();
+  }
 
   return {
     ok: true,
@@ -340,6 +346,7 @@ export async function authenticateRegisteredUser(input: {
     };
   }
 
+  await hydrateCatalogFromStorage();
   const mem = getMemoryStore();
   const hash = mem.passwordHashes[normalizedEmail];
   const user = mem.users.find((u) => u.email.toLowerCase() === normalizedEmail);

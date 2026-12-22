@@ -10,9 +10,15 @@ export async function GET(req: NextRequest) {
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
+  if (auth.session.role === "vendor" && !auth.session.shopId) {
+    return NextResponse.json(
+      { error: "Vendor stall profile not configured" },
+      { status: 400 }
+    );
+  }
   const shopId =
     auth.session.role === "vendor"
-      ? auth.session.shopId || "stall-03"
+      ? auth.session.shopId!
       : req.nextUrl.searchParams.get("shopId") || "all";
   const [orders, shops] = await Promise.all([
     listOrders({ shopId }),

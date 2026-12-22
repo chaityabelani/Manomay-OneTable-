@@ -8,6 +8,8 @@ export default async function LegacyVendorRedirectPage() {
   if (!session || session.role !== "vendor") {
     redirect("/login/vendor");
   }
-  const shopId = session.shopId || "stall-03";
-  redirect(`/portal/${encodeURIComponent(shopId)}/dashboard`);
+  if (!session.shopId) {
+    redirect("/signup/vendor");
+  }
+  redirect(`/portal/${encodeURIComponent(session.shopId)}/dashboard`);
 }

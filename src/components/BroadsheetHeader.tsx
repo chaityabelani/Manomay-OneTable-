@@ -2,14 +2,18 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Lock, LogOut, ShieldCheck, ShoppingBag } from "lucide-react";
 import { useCartStore } from "@/store/useCartStore";
 import type { UserRole } from "@/types/manomay";
 
+const headerRoleCache = new Map<
+  string,
+  { role: UserRole | null; name: string | null; shopId: string | null; ts: number }
+>();
+
 export function BroadsheetHeader() {
   const pathname = usePathname();
-  const router = useRouter();
   const tableNumber = useCartStore((s) => s.tableNumber);
   const sessionVerified = useCartStore((s) => s.sessionVerified);
   const totalItems = useCartStore((s) => s.getTotalItems());
@@ -35,18 +39,37 @@ export function BroadsheetHeader() {
 
   useEffect(() => {
     setMounted(true);
+    const cacheKey = scope || "default";
+    const cached = headerRoleCache.get(cacheKey);
+    if (cached && Date.now() - cached.ts < 15_000) {
+      setRole(cached.role);
+      setUserName(cached.name);
+      setShopId(cached.shopId);
+      return;
+    }
+
     const url = scope ? `/api/auth/role?scope=${scope}` : "/api/auth/role";
     fetch(url, { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
-        setRole(d.session?.role ?? null);
-        setUserName(d.session?.name ?? null);
-        setShopId(d.session?.shopId ?? null);
+        const nextRole: UserRole | null = d.session?.role ?? null;
+        const nextName: string | null = d.session?.name ?? null;
+        const nextShopId: string | null = d.session?.shopId ?? null;
+        headerRoleCache.set(cacheKey, {
+          role: nextRole,
+          name: nextName,
+          shopId: nextShopId,
+          ts: Date.now(),
+        });
+        setRole(nextRole);
+        setUserName(nextName);
+        setShopId(nextShopId);
       })
       .catch(() => {});
-  }, [pathname, scope]);
+  }, [scope]);
 
   const handleSignOut = async () => {
+    headerRoleCache.clear();
     const deleteUrl = scope
       ? `/api/auth/role?scope=${scope}`
       : "/api/auth/role?scope=all";
@@ -77,7 +100,9 @@ export function BroadsheetHeader() {
         ? [
             { href: "/home", label: "Home", match: "/home" },
             {
-              href: `/portal/${encodeURIComponent(shopId || "stall-03")}/dashboard`,
+              href: shopId
+                ? `/portal/${encodeURIComponent(shopId)}/dashboard`
+                : "/signup/vendor",
               label: "Vendor Portal",
               match: "/portal",
             },

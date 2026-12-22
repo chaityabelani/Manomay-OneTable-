@@ -16,6 +16,10 @@ import type { NotificationDTO, OrderDTO, UserRole } from "@/types/manomay";
 
 const TOAST_AUTO_HIDE_MS = 5000;
 const NOTIFIED_STORAGE_KEY = "manomay-notified-keys-v1";
+const roleSessionCache = new Map<
+  string,
+  { role: UserRole | null; shopId: string | null; ts: number }
+>();
 
 interface NotificationContextValue {
   notifications: NotificationDTO[];
@@ -185,12 +189,27 @@ export function OrderNotificationProvider({
         : pathname.startsWith("/admin")
           ? "admin"
           : "customer";
+
+    const cached = roleSessionCache.get(scope);
+    if (cached && Date.now() - cached.ts < 15_000) {
+      setRole(cached.role);
+      setShopId(cached.shopId);
+      return;
+    }
+
     fetch(`/api/auth/role?scope=${scope}`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!cancelled) {
-          setRole(data?.session?.role ?? null);
-          setShopId(data?.session?.shopId ?? null);
+          const nextRole: UserRole | null = data?.session?.role ?? null;
+          const nextShopId: string | null = data?.session?.shopId ?? null;
+          roleSessionCache.set(scope, {
+            role: nextRole,
+            shopId: nextShopId,
+            ts: Date.now(),
+          });
+          setRole(nextRole);
+          setShopId(nextShopId);
         }
       })
       .catch(() => {
@@ -205,8 +224,13 @@ export function OrderNotificationProvider({
     };
   }, [pathname, isAuthPage]);
 
+  const shouldPollOrders =
+    isVendorView ||
+    pathname.startsWith("/confirmation") ||
+    pathname.startsWith("/dashboard");
+
   useEffect(() => {
-    if (isAuthPage) return;
+    if (isAuthPage || !shouldPollOrders) return;
     if (!isVendorView && (!isConsumerView || !tableNumber)) return;
     if (isVendorView && !activeVendorShopId) return;
 
@@ -275,6 +299,7 @@ export function OrderNotificationProvider({
       : `/api/orders?table=${encodeURIComponent(tableNumber)}`;
 
     const checkOrders = async () => {
+      if (document.visibilityState !== "visible") return;
       try {
         const res = await fetch(pollUrl, { cache: "no-store" });
         if (!res.ok) return;
@@ -286,7 +311,7 @@ export function OrderNotificationProvider({
     };
 
     void checkOrders();
-    const pollInterval = setInterval(checkOrders, 4000);
+    const pollInterval = setInterval(checkOrders, 12_000);
 
     return () => {
       es.close();
@@ -295,6 +320,7 @@ export function OrderNotificationProvider({
     };
   }, [
     isAuthPage,
+    shouldPollOrders,
     isVendorView,
     isConsumerView,
     activeVendorShopId,

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
+import { resolveSupabaseAuthConfig } from "@/lib/supabase-auth";
+import { DISH_IMAGES_BUCKET, ensureStorageBucket } from "@/lib/supabase-state";
 
 export const dynamic = "force-dynamic";
 
@@ -39,35 +41,41 @@ export async function POST(req: NextRequest) {
     }
 
     const bytes = await file.arrayBuffer();
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+    const sbConfig = resolveSupabaseAuthConfig();
 
-    if (supabaseUrl && serviceKey) {
-      const ext = file.type.split("/")[1] || "jpg";
-      const objectPath = `${auth.session.shopId || "shared"}/${Date.now()}-${crypto.randomUUID()}.${ext}`;
-      const uploadRes = await fetch(
-        `${supabaseUrl}/storage/v1/object/dish-images/${objectPath}`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${serviceKey}`,
-            "Content-Type": file.type,
-            "x-upsert": "true",
-          },
-          body: bytes,
+    if (sbConfig) {
+      const bucketOk = await ensureStorageBucket(DISH_IMAGES_BUCKET, true);
+      if (bucketOk) {
+        const ext = file.type.split("/")[1] || "jpg";
+        const objectPath = `${auth.session.shopId || "shared"}/${Date.now()}-${crypto.randomUUID()}.${ext}`;
+        const uploadRes = await fetch(
+          `${sbConfig.url}/storage/v1/object/${DISH_IMAGES_BUCKET}/${objectPath}`,
+          {
+            method: "POST",
+            headers: {
+              apikey: sbConfig.serviceKey,
+              Authorization: `Bearer ${sbConfig.serviceKey}`,
+              "Content-Type": file.type,
+              "x-upsert": "true",
+            },
+            body: bytes,
+          }
+        );
+
+        if (uploadRes.ok) {
+          const imageUrl = `${sbConfig.url}/storage/v1/object/public/${DISH_IMAGES_BUCKET}/${objectPath}`;
+          return NextResponse.json(
+            { imageUrl, storage: "supabase" },
+            { status: 201 }
+          );
         }
-      );
-
-      if (uploadRes.ok) {
-        const imageUrl = `${supabaseUrl}/storage/v1/object/public/dish-images/${objectPath}`;
-        return NextResponse.json({ imageUrl, storage: "supabase" }, { status: 201 });
       }
     }
 
-    // Inline Data-URI fallback when Supabase Storage bucket/keys are not provisioned
+    // Inline Data-URI fallback when Storage upload isn't available
     if (file.size > MAX_INLINE_BYTES) {
       return NextResponse.json(
-        { error: "Keep image under 1.5 MB when Storage bucket is not configured." },
+        { error: "Keep image under 1.5 MB." },
         { status: 400 }
       );
     }

@@ -38,7 +38,13 @@ export async function POST(req: NextRequest) {
   }
 
   // Always enforce session shopId
-  const shopId = auth.session.shopId || "stall-03";
+  const shopId = auth.session.shopId;
+  if (!shopId) {
+    return NextResponse.json(
+      { error: "Vendor stall profile not configured" },
+      { status: 400 }
+    );
+  }
   const product = await createVendorProduct({
     ...parsed.data,
     shopId,
@@ -129,7 +135,13 @@ export async function PUT(req: NextRequest) {
     );
   }
 
-  const shopId = auth.session.shopId || "stall-03";
+  const shopId = auth.session.shopId;
+  if (!shopId) {
+    return NextResponse.json(
+      { error: "Vendor stall profile not configured" },
+      { status: 400 }
+    );
+  }
   const created = [];
   for (const row of parsed.data.rows) {
     created.push(

@@ -1,6 +1,12 @@
 import type { Pool } from "pg";
 import { getPool, SCHEMA_DDL } from "@/lib/db";
 import {
+  loadCatalogFromSupabase,
+  loadOrdersFromSupabase,
+  saveCatalogToSupabase,
+  saveOrdersToSupabase,
+} from "@/lib/supabase-state";
+import {
   DEFAULT_PARK_ID,
   SEED_AUDIT_LOGS,
   SEED_COUPONS,
@@ -103,6 +109,50 @@ let pgRetryAfter = 0;
 
 export function getLastSupabaseError(): string | null {
   return lastSupabaseError;
+}
+
+export async function hydrateCatalogFromStorage(forceFresh = false): Promise<void> {
+  const remote = await loadCatalogFromSupabase(forceFresh);
+  if (!remote) return;
+  const mem = getMemoryStore();
+  mem.shops = remote.shops;
+  mem.products = remote.products;
+  mem.coupons = remote.coupons;
+  mem.reviews = remote.reviews;
+  mem.inquiries = remote.inquiries;
+}
+
+export async function persistCatalogToStorage(): Promise<void> {
+  const mem = getMemoryStore();
+  await saveCatalogToSupabase({
+    shops: mem.shops,
+    products: mem.products,
+    coupons: mem.coupons,
+    reviews: mem.reviews,
+    inquiries: mem.inquiries,
+  });
+}
+
+export async function hydrateOrdersFromStorage(forceFresh = false): Promise<void> {
+  const remote = await loadOrdersFromSupabase(forceFresh);
+  if (!remote) return;
+  const mem = getMemoryStore();
+  mem.orders = remote.orders;
+  mem.orderGroups = remote.orderGroups;
+  mem.notifications = remote.notifications;
+  mem.payouts = remote.payouts;
+  mem.receiptSeq = remote.receiptSeq || 411;
+}
+
+export async function persistOrdersToStorage(): Promise<void> {
+  const mem = getMemoryStore();
+  await saveOrdersToSupabase({
+    orders: mem.orders,
+    orderGroups: mem.orderGroups,
+    notifications: mem.notifications,
+    payouts: mem.payouts,
+    receiptSeq: mem.receiptSeq,
+  });
 }
 
 export async function ensureSupabasePool(): Promise<Pool | null> {
@@ -268,7 +318,7 @@ export async function ensureSupabasePool(): Promise<Pool | null> {
           }
         }
         pgSeedPromise = null;
-        pgRetryAfter = Date.now() + 60_000;
+        pgRetryAfter = Date.now() + 120_000;
         lastSupabaseError = err instanceof Error ? err.message : String(err);
         console.error("[Manomay Supabase] Connection/seed error, falling back safely:", lastSupabaseError);
         return null;
@@ -417,6 +467,7 @@ export async function listShops(parkId = DEFAULT_PARK_ID): Promise<ShopDTO[]> {
     );
     return rows.map(rowToShop);
   }
+  await hydrateCatalogFromStorage();
   return getMemoryStore()
     .shops.filter((s) => s.parkId === parkId)
     .sort((a, b) => a.stallNumber.localeCompare(b.stallNumber));
@@ -430,6 +481,7 @@ export async function getShopById(shopId: string): Promise<ShopDTO | null> {
     ]);
     return rows[0] ? rowToShop(rows[0]) : null;
   }
+  await hydrateCatalogFromStorage();
   return getMemoryStore().shops.find((s) => s.id === shopId) ?? null;
 }
 
@@ -472,6 +524,7 @@ export async function resolveShopForSession(session: {
   const mem = getMemoryStore();
   if (!mem.shops.some((s) => s.id === hydrated.id)) {
     mem.shops.push(hydrated);
+    await persistCatalogToStorage();
   }
   return hydrated;
 }
@@ -521,6 +574,7 @@ export async function getVendorProfileBySlug(slug: string): Promise<{
     return { shop, products, reviews };
   }
 
+  await hydrateCatalogFromStorage();
   const mem = getMemoryStore();
   const shop = mem.shops.find(
     (s) => s.slug?.toLowerCase() === normalized || s.id.toLowerCase() === normalized
@@ -565,7 +619,9 @@ export async function createVendorInquiry(input: {
       ]
     );
   } else {
+    await hydrateCatalogFromStorage();
     getMemoryStore().inquiries.unshift(inquiry);
+    await persistCatalogToStorage();
   }
   return inquiry;
 }
@@ -598,6 +654,7 @@ export async function listProducts(filters?: {
     return rows.map(rowToProduct);
   }
 
+  await hydrateCatalogFromStorage();
   return getMemoryStore().products.filter((p) => {
     if (p.parkId !== parkId) return false;
     if (filters?.shopId && p.shopId !== filters.shopId) return false;
@@ -615,6 +672,7 @@ export async function getProductById(productId: string): Promise<ProductDTO | nu
     ]);
     return rows[0] ? rowToProduct(rows[0]) : null;
   }
+  await hydrateCatalogFromStorage();
   return getMemoryStore().products.find((p) => p.id === productId) ?? null;
 }
 
@@ -630,9 +688,11 @@ export async function toggleProductAvailability(
     );
     return rows[0] ? rowToProduct(rows[0]) : null;
   }
+  await hydrateCatalogFromStorage(true);
   const prod = getMemoryStore().products.find((p) => p.id === productId);
   if (!prod) return null;
   prod.isAvailable = isAvailable;
+  await persistCatalogToStorage();
   return { ...prod };
 }
 
@@ -648,10 +708,12 @@ export async function toggleProductVeg(
     );
     return rows[0] ? rowToProduct(rows[0]) : null;
   }
+  await hydrateCatalogFromStorage(true);
   const prod = getMemoryStore().products.find((p) => p.id === productId);
   if (!prod) return null;
   prod.isVeg = isVeg;
   prod.verifiedByVendor = true;
+  await persistCatalogToStorage();
   return { ...prod };
 }
 
@@ -668,9 +730,11 @@ export async function setShopRushOffset(
     );
     return rows[0] ? rowToShop(rows[0]) : null;
   }
+  await hydrateCatalogFromStorage(true);
   const shop = getMemoryStore().shops.find((s) => s.id === shopId);
   if (!shop) return null;
   shop.rushMinutesOffset = clamped;
+  await persistCatalogToStorage();
   return { ...shop };
 }
 
@@ -716,6 +780,7 @@ export async function updateShopProfile(
     return rows[0] ? rowToShop(rows[0]) : null;
   }
 
+  await hydrateCatalogFromStorage(true);
   const shop = getMemoryStore().shops.find((s) => s.id === shopId);
   if (!shop) return null;
   if (patch.name?.trim()) shop.name = patch.name.trim();
@@ -725,6 +790,7 @@ export async function updateShopProfile(
   if (cleanSlug) shop.slug = cleanSlug;
   if (typeof patch.isOpen === "boolean") shop.isOpen = patch.isOpen;
   if (typeof patch.isVegOnly === "boolean") shop.isVegOnly = patch.isVegOnly;
+  await persistCatalogToStorage();
   return { ...shop };
 }
 
@@ -789,7 +855,9 @@ export async function publishVerifiedProducts(
       );
     }
   } else {
+    await hydrateCatalogFromStorage(true);
     getMemoryStore().products.unshift(...created);
+    await persistCatalogToStorage();
   }
   return created;
 }
@@ -982,6 +1050,9 @@ export async function createSplitOrderGroup(input: {
   }
 
   const pool = await ensureSupabasePool();
+  if (!pool) {
+    await hydrateOrdersFromStorage(true);
+  }
   const mem = getMemoryStore();
   let seqNum = mem.receiptSeq++;
   if (pool) {
@@ -1183,6 +1254,10 @@ export async function createSplitOrderGroup(input: {
     emitManomayEvent({ type: "order_updated", payload: notif });
   }
 
+  if (!pool) {
+    await persistOrdersToStorage();
+  }
+
   return group;
 }
 
@@ -1205,6 +1280,7 @@ export async function getOrderGroupWithOrders(
     return group;
   }
 
+  await hydrateOrdersFromStorage();
   const mem = getMemoryStore();
   const group = mem.orderGroups.find(
     (g) => g.id === groupIdOrReceipt || g.receiptCode === groupIdOrReceipt
@@ -1222,6 +1298,7 @@ export async function getOrderById(orderId: string): Promise<OrderDTO | null> {
     ]);
     return rows[0] ? rowToOrder(rows[0]) : null;
   }
+  await hydrateOrdersFromStorage();
   return getMemoryStore().orders.find((o) => o.id === orderId) ?? null;
 }
 
@@ -1250,6 +1327,7 @@ export async function listOrders(filters?: {
     return rows.map(rowToOrder);
   }
 
+  await hydrateOrdersFromStorage();
   return getMemoryStore().orders.filter((o) => {
     if (o.parkId !== parkId) return false;
     if (filters?.shopId && filters.shopId !== "all" && o.shopId !== filters.shopId) return false;
@@ -1278,6 +1356,7 @@ export async function updateOrderStatus(
     );
     if (rows[0]) updated = rowToOrder(rows[0]);
   } else {
+    await hydrateOrdersFromStorage(true);
     const ord = getMemoryStore().orders.find((o) => o.id === orderId);
     if (ord) {
       ord.status = status;
@@ -1328,6 +1407,10 @@ export async function updateOrderStatus(
     emitManomayEvent({ type: "order_updated", payload: notif });
   }
 
+  if (!pool && updated) {
+    await persistOrdersToStorage();
+  }
+
   return updated;
 }
 
@@ -1357,6 +1440,7 @@ export async function markOrderGroupPaymentStatus(params: {
     return group;
   }
 
+  await hydrateOrdersFromStorage(true);
   const mem = getMemoryStore();
   const group = mem.orderGroups.find(
     (g) => g.id === params.orderGroupId || g.receiptCode === params.receiptCode
@@ -1370,6 +1454,7 @@ export async function markOrderGroupPaymentStatus(params: {
       ord.paymentId = params.paymentId;
     }
   }
+  await persistOrdersToStorage();
   return { ...group };
 }
 
@@ -1404,6 +1489,7 @@ export async function listRecentNotifications(
         : new Date().toISOString(),
     }));
   }
+  await hydrateOrdersFromStorage();
   return getMemoryStore()
     .notifications.filter((n) => {
       if (n.parkId !== parkId) return false;

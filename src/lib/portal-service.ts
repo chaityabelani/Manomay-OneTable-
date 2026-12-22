@@ -1,9 +1,13 @@
 import {
   ensureSupabasePool,
   getMemoryStore,
+  hydrateCatalogFromStorage,
+  hydrateOrdersFromStorage,
   listOrders,
   listProducts,
   listShops,
+  persistCatalogToStorage,
+  persistOrdersToStorage,
 } from "@/lib/data-service";
 import { emitManomayEvent } from "@/lib/events";
 import { DEFAULT_PARK_ID } from "@/lib/seed";
@@ -245,6 +249,7 @@ export async function cancelCustomerOrder(
     };
   }
 
+  await hydrateOrdersFromStorage(true);
   const mem = getMemoryStore();
   const ord = mem.orders.find((o) => o.id === orderId);
   if (!ord) return { ok: false, error: "Order not found" };
@@ -257,6 +262,7 @@ export async function cancelCustomerOrder(
   ord.status = "cancelled";
   ord.paymentStatus = "refunded";
   ord.updatedAt = new Date().toISOString();
+  await persistOrdersToStorage();
   return { ok: true, order: { ...ord } };
 }
 
@@ -284,6 +290,7 @@ export async function listReviews(includeHidden = false): Promise<ReviewDTO[]> {
       createdAt: new Date(String(r.created_at)).toISOString(),
     }));
   }
+  await hydrateCatalogFromStorage();
   return getMemoryStore().reviews.filter((r) => (includeHidden ? true : !r.isHidden));
 }
 
@@ -332,7 +339,9 @@ export async function submitProductReview(input: {
       ]
     );
   } else {
+    await hydrateCatalogFromStorage(true);
     getMemoryStore().reviews.unshift(review);
+    await persistCatalogToStorage();
   }
   return review;
 }
@@ -401,7 +410,9 @@ export async function createVendorProduct(input: {
       ]
     );
   } else {
+    await hydrateCatalogFromStorage(true);
     getMemoryStore().products.unshift(product);
+    await persistCatalogToStorage();
   }
   return product;
 }
@@ -433,9 +444,11 @@ export async function updateVendorProduct(
     return next;
   }
 
+  await hydrateCatalogFromStorage(true);
   const prod = getMemoryStore().products.find((p) => p.id === productId);
   if (!prod) return null;
   Object.assign(prod, patch);
+  await persistCatalogToStorage();
   return { ...prod };
 }
 
@@ -445,10 +458,15 @@ export async function deleteVendorProduct(productId: string): Promise<boolean> {
     const res = await pool.query("DELETE FROM products WHERE id = $1", [productId]);
     return (res.rowCount ?? 0) > 0;
   }
+  await hydrateCatalogFromStorage(true);
   const mem = getMemoryStore();
   const before = mem.products.length;
   mem.products = mem.products.filter((p) => p.id !== productId);
-  return mem.products.length < before;
+  if (mem.products.length < before) {
+    await persistCatalogToStorage();
+    return true;
+  }
+  return false;
 }
 
 export async function listCoupons(shopId?: string): Promise<CouponDTO[]> {
@@ -474,6 +492,7 @@ export async function listCoupons(shopId?: string): Promise<CouponDTO[]> {
       expiresAt: new Date(String(r.expires_at)).toISOString(),
     }));
   }
+  await hydrateCatalogFromStorage();
   return getMemoryStore().coupons.filter((c) =>
     !shopId || shopId === "all" ? true : c.shopId === shopId || c.shopId === "all"
   );
@@ -517,7 +536,9 @@ export async function createCoupon(input: {
       ]
     );
   } else {
+    await hydrateCatalogFromStorage(true);
     getMemoryStore().coupons.unshift(coupon);
+    await persistCatalogToStorage();
   }
   return coupon;
 }
@@ -537,10 +558,12 @@ export async function toggleCouponActive(
       : await pool.query("UPDATE coupons SET active = $2 WHERE id = $1", [id, active]);
     return (res.rowCount ?? 0) > 0;
   }
+  await hydrateCatalogFromStorage(true);
   const c = getMemoryStore().coupons.find((x) => x.id === id);
   if (!c) return false;
   if (expectedShopId && c.shopId !== expectedShopId) return false;
   c.active = active;
+  await persistCatalogToStorage();
   return true;
 }
 
@@ -564,6 +587,7 @@ export async function listPayoutRequests(shopId?: string): Promise<PayoutRequest
       createdAt: new Date(String(r.created_at)).toISOString(),
     }));
   }
+  await hydrateOrdersFromStorage();
   return getMemoryStore().payouts.filter((p) =>
     !shopId || shopId === "all" ? true : p.shopId === shopId
   );
@@ -640,7 +664,9 @@ export async function createPayoutRequest(input: {
       ]
     );
   } else {
+    await hydrateOrdersFromStorage(true);
     getMemoryStore().payouts.unshift(payout);
+    await persistOrdersToStorage();
   }
 
   await appendAuditLog({
@@ -739,10 +765,12 @@ export async function updateVendorVerification(
     };
   }
 
+  await hydrateCatalogFromStorage(true);
   const shop = getMemoryStore().shops.find((s) => s.id === shopId);
   if (!shop) return null;
   shop.verificationStatus = status;
   shop.isOpen = status === "verified";
+  await persistCatalogToStorage();
   await appendAuditLog({
     actorRole: "super-admin",
     actorName,
@@ -766,10 +794,12 @@ export async function moderateReview(
       [reviewId, isHidden]
     );
   } else {
+    await hydrateCatalogFromStorage(true);
     const rev = getMemoryStore().reviews.find((r) => r.id === reviewId);
     if (rev) {
       rev.isHidden = isHidden;
       rev.isFlagged = false;
+      await persistCatalogToStorage();
     }
   }
   await appendAuditLog({

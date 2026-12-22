@@ -39,7 +39,7 @@ export function getPool(): Pool | null {
       connectionString: url,
       max: 5,
       idleTimeoutMillis: 20_000,
-      connectionTimeoutMillis: 8_000,
+      connectionTimeoutMillis: 2_500,
       ssl: isLocal ? false : { rejectUnauthorized: false },
     });
     global._pgPool.on("error", (err) => {

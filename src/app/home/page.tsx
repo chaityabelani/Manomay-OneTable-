@@ -6,12 +6,16 @@ import { LiveTicketWidget } from "@/components/LiveTicketWidget";
 import { TableNumberInput } from "@/components/TableNumberInput";
 import { ThumbDock } from "@/components/ThumbDock";
 import { DEFAULT_PARK_ID } from "@/lib/seed";
+import { listShops } from "@/lib/data-service";
 import { signTableToken } from "@/lib/table-session";
 
 export const dynamic = "force-dynamic";
 
-export default function BroadsheetHomePage() {
-  const sampleSignedToken = signTableToken(DEFAULT_PARK_ID, "TBL-08");
+export default async function BroadsheetHomePage() {
+  const [sampleSignedToken, shops] = await Promise.all([
+    Promise.resolve(signTableToken(DEFAULT_PARK_ID, "TBL-08")),
+    listShops(),
+  ]);
 
   return (
     <div className="min-h-screen bg-[#FAF8F4] text-[#1E1B18] pb-24">
@@ -27,7 +31,7 @@ export default function BroadsheetHomePage() {
                   EDITION 01 · BAZAAR BROADSHEET
                 </span>
                 <span className="mono-num text-[11px] uppercase tracking-wider text-[#2D5A43] font-medium">
-                  5 ACTIVE STALLS · IND-100FT
+                  {shops.length} ACTIVE {shops.length === 1 ? "STALL" : "STALLS"} · IND-100FT
                 </span>
               </div>
 
@@ -36,10 +40,9 @@ export default function BroadsheetHomePage() {
               </h1>
 
               <p className="mt-4 max-w-xl text-base sm:text-lg text-[#44403C] leading-relaxed">
-                Sit once at your shared food-park table. Combine chaat from Stall 01,
-                pav bhaji from Stall 03, and charcoal kebabs from Stall 07 into a
-                single checkout—dispatched atomically as independent Kitchen Order
-                Tickets with live table-side ready alerts.
+                Sit once at your shared food-park table. Combine dishes from multiple
+                independent park kitchens into a single checkout—dispatched atomically
+                as Kitchen Order Tickets with live table-side ready alerts.
               </p>
 
               <div className="mt-8 pt-6 border-t border-[#D6CFC2]">

@@ -22,7 +22,10 @@ export default async function VendorPortalLayout({
     redirect("/login/vendor");
   }
 
-  const assignedShopId = session.shopId || "stall-03";
+  const assignedShopId = session.shopId;
+  if (!assignedShopId) {
+    redirect("/signup/vendor");
+  }
   if (decodeURIComponent(vendor_id) !== assignedShopId) {
     redirect(`/portal/${encodeURIComponent(assignedShopId)}/dashboard`);
   }

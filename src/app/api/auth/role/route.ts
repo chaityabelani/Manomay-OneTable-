@@ -73,11 +73,19 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const resolvedShopId = authResult.user.shopId;
+      if (authResult.user.role === "vendor" && !resolvedShopId) {
+        return NextResponse.json(
+          { error: "No vendor stall linked to this account. Register a stall first." },
+          { status: 400 }
+        );
+      }
+
       const token = await signRoleToken({
         userId: authResult.user.userId,
         name: authResult.user.name,
         role: authResult.user.role,
-        shopId: authResult.user.shopId,
+        shopId: resolvedShopId,
         shopName: authResult.user.shopName,
         shopSlug: authResult.user.shopSlug,
         stallNumber: authResult.user.stallNumber,
@@ -85,16 +93,15 @@ export async function POST(req: NextRequest) {
         parkId: authResult.user.parkId,
       });
 
-      const resolvedShopId = authResult.user.shopId || "stall-03";
       const res = NextResponse.json({
         ok: true,
         role: authResult.user.role,
         name: authResult.user.name,
-        shopId: authResult.user.shopId,
+        shopId: resolvedShopId,
         shopName: authResult.user.shopName,
         redirectTo:
           authResult.user.role === "vendor"
-            ? `/portal/${encodeURIComponent(resolvedShopId)}/dashboard`
+            ? `/portal/${encodeURIComponent(resolvedShopId!)}/dashboard`
             : authResult.user.role === "super-admin"
               ? "/admin"
               : "/menu?table=08",
@@ -111,7 +118,14 @@ export async function POST(req: NextRequest) {
       : null;
 
   const assignedShopId =
-    role === "vendor" ? matchedShop?.id || shopId || "stall-03" : undefined;
+    role === "vendor" ? matchedShop?.id || (shopId && shopId !== "auto" ? shopId : undefined) : undefined;
+
+  if (role === "vendor" && !assignedShopId) {
+    return NextResponse.json(
+      { error: "No vendor stalls found yet. Please register a new vendor stall first." },
+      { status: 404 }
+    );
+  }
 
   const resolvedName =
     name?.trim() ||

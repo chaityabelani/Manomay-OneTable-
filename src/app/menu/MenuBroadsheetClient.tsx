@@ -41,19 +41,10 @@ interface MenuBroadsheetClientProps {
 
 const INTENT_PROMPTS = [
   "spicy veg under ₹150",
-  "jain chaat",
+  "veg",
   "quick under 8m",
-  "kebab",
-  "chai",
-];
-
-const CATEGORY_TABS = [
-  { id: "all", label: "All Plates", hot: false },
-  { id: "tawa", label: "Hot Tawa", hot: true },
-  { id: "chaat", label: "Chaat", hot: false },
-  { id: "kebab", label: "Kebabs & Rolls", hot: true },
-  { id: "kettle", label: "Hot Chai", hot: true },
-  { id: "tiffin", label: "Dosa & Lassi", hot: false },
+  "specials",
+  "snacks",
 ];
 
 interface DishCardProps {
@@ -183,13 +174,46 @@ export function MenuBroadsheetClient({
   const [tabSheetOpen, setTabSheetOpen] = useState(false);
   const [sizzleKey, setSizzleKey] = useState(0);
 
+  const categoryTabs = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const p of initialProducts) {
+      const clean = p.category?.trim();
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      if (!seen.has(key)) seen.set(key, clean);
+    }
+    return [
+      { id: "all", label: "All Plates", hot: false },
+      ...Array.from(seen.entries()).map(([id, label]) => ({
+        id,
+        label,
+        hot: false,
+      })),
+    ];
+  }, [initialProducts]);
+
   const [filteredItems, setFilteredItems] = useState<
     Array<{ product: ProductDTO; shop: ShopDTO }>
   >(() => {
     const shopMap = new Map(shops.map((s) => [s.id, s]));
-    return initialProducts
-      .map((p) => ({ product: p, shop: shopMap.get(p.shopId)! }))
-      .filter((x) => Boolean(x.shop));
+    return initialProducts.map((p) => ({
+      product: p,
+      shop:
+        shopMap.get(p.shopId) ?? {
+          id: p.shopId,
+          parkId: p.parkId,
+          slug: p.shopId,
+          stallNumber: "STALL",
+          name: "Park Kitchen",
+          cuisine: p.category || "Fresh Kitchen",
+          tagline: "",
+          isVegOnly: p.isVeg,
+          isOpen: true,
+          rushMinutesOffset: 0,
+          rating: 4.8,
+          commissionPct: 8,
+        },
+    }));
   });
   const [isSearching, startTransition] = useTransition();
   const [tabItemsCount, setTabItemsCount] = useState(
@@ -249,18 +273,9 @@ export function MenuBroadsheetClient({
 
   const visibleItems = useMemo(() => {
     if (categoryTab === "all") return filteredItems;
-    return filteredItems.filter(({ product }) => {
-      const cat = `${product.category} ${product.name}`.toLowerCase();
-      if (categoryTab === "tawa") return cat.includes("tawa") || cat.includes("pav");
-      if (categoryTab === "chaat") return cat.includes("chaat") || cat.includes("golgappa");
-      if (categoryTab === "kebab")
-        return cat.includes("roll") || cat.includes("seekh") || cat.includes("biryani");
-      if (categoryTab === "kettle")
-        return cat.includes("chai") || cat.includes("kaapi") || cat.includes("bun");
-      if (categoryTab === "tiffin")
-        return cat.includes("dosa") || cat.includes("lassi");
-      return true;
-    });
+    return filteredItems.filter(
+      ({ product }) => product.category?.trim().toLowerCase() === categoryTab
+    );
   }, [filteredItems, categoryTab]);
 
   const qtyByProduct = useMemo(() => {
@@ -383,34 +398,48 @@ export function MenuBroadsheetClient({
           )}
         </div>
 
-        <div className="flex md:grid md:grid-cols-3 lg:grid-cols-5 gap-3 overflow-x-auto no-scrollbar pb-1">
-          {shops.map((shop) => (
+        {shops.length === 0 ? (
+          <div className="broadsheet-card p-5 text-xs text-[#6B645C] flex flex-wrap items-center justify-between gap-3">
+            <span>
+              No vendor counters have opened yet. Vendors can register a new stall to publish their kitchen.
+            </span>
             <Link
-              key={shop.id}
-              href={`/vendors/${encodeURIComponent(shop.slug || shop.id)}`}
-              className="broadsheet-card min-w-[210px] md:min-w-0 p-4 flex flex-col justify-between group"
+              href="/signup/vendor"
+              className="mono-num font-semibold text-[#C84B31] hover:underline"
             >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="mono-num text-[10px] font-semibold uppercase tracking-wider text-[#C84B31]">
-                    {shop.stallNumber}
-                  </span>
-                  <DietMark isVeg={shop.isVegOnly} size="sm" />
-                </div>
-                <h3 className="mt-1.5 font-serif text-lg font-bold text-[#1E1B18] group-hover:text-[#C84B31] transition-colors">
-                  {shop.name}
-                </h3>
-                <p className="mt-0.5 text-xs text-[#6B645C] line-clamp-1">
-                  {shop.cuisine}
-                </p>
-              </div>
-              <div className="mt-3 pt-2 ticket-tear flex items-center justify-between mono-num text-[11px] text-[#6B645C]">
-                <span>★ {shop.rating.toFixed(1)}</span>
-                <span className="text-[#1E1B18] font-medium">Counter →</span>
-              </div>
+              Open a Vendor Stall →
             </Link>
-          ))}
-        </div>
+          </div>
+        ) : (
+          <div className="flex md:grid md:grid-cols-3 lg:grid-cols-5 gap-3 overflow-x-auto no-scrollbar pb-1">
+            {shops.map((shop) => (
+              <Link
+                key={shop.id}
+                href={`/vendors/${encodeURIComponent(shop.slug || shop.id)}`}
+                className="broadsheet-card min-w-[210px] md:min-w-0 p-4 flex flex-col justify-between group"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="mono-num text-[10px] font-semibold uppercase tracking-wider text-[#C84B31]">
+                      {shop.stallNumber}
+                    </span>
+                    <DietMark isVeg={shop.isVegOnly} size="sm" />
+                  </div>
+                  <h3 className="mt-1.5 font-serif text-lg font-bold text-[#1E1B18] group-hover:text-[#C84B31] transition-colors">
+                    {shop.name}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-[#6B645C] line-clamp-1">
+                    {shop.cuisine}
+                  </p>
+                </div>
+                <div className="mt-3 pt-2 ticket-tear flex items-center justify-between mono-num text-[11px] text-[#6B645C]">
+                  <span>★ {shop.rating.toFixed(1)}</span>
+                  <span className="text-[#1E1B18] font-medium">Counter →</span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Content-First Dish Gallery */}
@@ -427,20 +456,28 @@ export function MenuBroadsheetClient({
         {visibleItems.length === 0 ? (
           <div className="broadsheet-card p-10 text-center">
             <p className="font-serif text-lg font-semibold text-[#1E1B18]">
-              Nothing matched that filter.
+              {initialProducts.length === 0
+                ? "No dishes have been added to the menu yet."
+                : "Nothing matched that filter."}
             </p>
-            <button
-              type="button"
-              onClick={() => {
-                setCategoryTab("all");
-                setVegFilter("all");
-                setQuery("");
-                runSearch("", "all");
-              }}
-              className="stamp-btn mt-4 min-h-[48px] bg-[#C84B31] text-[#FFFFFF] px-5 text-xs font-semibold"
-            >
-              Show All Plates
-            </button>
+            {initialProducts.length === 0 ? (
+              <p className="mt-2 text-xs text-[#6B645C]">
+                Once a vendor adds dishes inside their Vendor Portal, they will appear here live.
+              </p>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setCategoryTab("all");
+                  setVegFilter("all");
+                  setQuery("");
+                  runSearch("", "all");
+                }}
+                className="stamp-btn mt-4 min-h-[48px] bg-[#C84B31] text-[#FFFFFF] px-5 text-xs font-semibold"
+              >
+                Show All Plates
+              </button>
+            )}
           </div>
         ) : (
           <div
@@ -483,7 +520,7 @@ export function MenuBroadsheetClient({
           </button>
 
           <div className="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            {CATEGORY_TABS.map((cat) => {
+            {categoryTabs.map((cat) => {
               const active = categoryTab === cat.id;
               return (
                 <button

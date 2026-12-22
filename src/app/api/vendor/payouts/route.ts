@@ -16,10 +16,16 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
+  if (auth.session.role === "vendor" && !auth.session.shopId) {
+    return NextResponse.json(
+      { error: "Vendor stall profile not configured" },
+      { status: 400 }
+    );
+  }
   const shopId =
     auth.session.role === "vendor"
-      ? auth.session.shopId || "stall-03"
-      : req.nextUrl.searchParams.get("shopId") || "stall-03";
+      ? auth.session.shopId!
+      : req.nextUrl.searchParams.get("shopId") || "all";
   const [ledger, payouts] = await Promise.all([
     getVendorLedgerSummary(shopId),
     listPayoutRequests(shopId),
@@ -48,7 +54,13 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const shopId = auth.session.shopId || "stall-03";
+  const shopId = auth.session.shopId;
+  if (!shopId) {
+    return NextResponse.json(
+      { error: "Vendor stall profile not configured" },
+      { status: 400 }
+    );
+  }
   const shop = await resolveShopForSession({ ...auth.session, shopId });
   const res = await createPayoutRequest({
     shopId,

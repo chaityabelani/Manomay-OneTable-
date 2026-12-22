@@ -14,7 +14,7 @@ interface EditableScannedDish extends ScannedDish {
 
 export default function VendorMenuScanPage() {
   const [shops, setShops] = useState<ShopDTO[]>([]);
-  const [shopId, setShopId] = useState("stall-03");
+  const [shopId, setShopId] = useState("");
   const [rawMenuText, setRawMenuText] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -28,7 +28,10 @@ export default function VendorMenuScanPage() {
     fetch("/api/vendor/catalog")
       .then((r) => r.json())
       .then((d) => {
-        if (d.shops?.length) setShops(d.shops);
+        if (d.shops?.length) {
+          setShops(d.shops);
+          setShopId((prev) => prev || d.shops[0].id);
+        }
       })
       .catch(() => {});
   }, []);

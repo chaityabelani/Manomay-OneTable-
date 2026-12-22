@@ -29,9 +29,15 @@ export async function GET(req: NextRequest) {
   }
 
   // Strict tenant isolation: Vendors can ONLY read their own stall's orders
+  if (auth.session.role === "vendor" && !auth.session.shopId) {
+    return NextResponse.json(
+      { error: "Vendor stall profile not configured" },
+      { status: 400 }
+    );
+  }
   const shopId =
     auth.session.role === "vendor"
-      ? auth.session.shopId || "stall-03"
+      ? auth.session.shopId
       : searchParams.get("shopId") || undefined;
 
   if (groupId) {

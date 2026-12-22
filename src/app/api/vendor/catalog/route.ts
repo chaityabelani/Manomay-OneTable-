@@ -20,10 +20,16 @@ export async function GET(req: NextRequest) {
   }
 
   // Strict vendor tenant isolation: vendors only see their own stall
+  if (auth.session.role === "vendor" && !auth.session.shopId) {
+    return NextResponse.json(
+      { error: "Vendor stall profile not configured" },
+      { status: 400 }
+    );
+  }
   const requestedShopId = req.nextUrl.searchParams.get("shopId") || undefined;
   const tenantShopId =
     auth.session.role === "vendor"
-      ? auth.session.shopId || "stall-03"
+      ? auth.session.shopId
       : requestedShopId === "all"
         ? undefined
         : requestedShopId;
@@ -46,8 +52,14 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
+  if (auth.session.role === "vendor" && !auth.session.shopId) {
+    return NextResponse.json(
+      { error: "Vendor stall profile not configured" },
+      { status: 400 }
+    );
+  }
   const vendorShopId =
-    auth.session.role === "vendor" ? auth.session.shopId || "stall-03" : undefined;
+    auth.session.role === "vendor" ? auth.session.shopId : undefined;
 
   try {
     const body = await req.json();

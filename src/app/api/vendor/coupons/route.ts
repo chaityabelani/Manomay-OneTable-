@@ -14,9 +14,15 @@ export async function GET(req: NextRequest) {
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
+  if (auth.session.role === "vendor" && !auth.session.shopId) {
+    return NextResponse.json(
+      { error: "Vendor stall profile not configured" },
+      { status: 400 }
+    );
+  }
   const shopId =
     auth.session.role === "vendor"
-      ? auth.session.shopId || "stall-03"
+      ? auth.session.shopId!
       : req.nextUrl.searchParams.get("shopId") || "all";
   const coupons = await listCoupons(shopId);
   return NextResponse.json({ coupons });
@@ -44,7 +50,13 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
-  const shopId = auth.session.shopId || "stall-03";
+  const shopId = auth.session.shopId;
+  if (!shopId) {
+    return NextResponse.json(
+      { error: "Vendor stall profile not configured" },
+      { status: 400 }
+    );
+  }
   const coupon = await createCoupon({ ...parsed.data, shopId });
   return NextResponse.json({ coupon }, { status: 201 });
 }
@@ -58,10 +70,16 @@ export async function PATCH(req: NextRequest) {
   if (!body.id) {
     return NextResponse.json({ error: "Missing coupon id" }, { status: 400 });
   }
+  if (!auth.session.shopId) {
+    return NextResponse.json(
+      { error: "Vendor stall profile not configured" },
+      { status: 400 }
+    );
+  }
   const ok = await toggleCouponActive(
     String(body.id),
     Boolean(body.active),
-    auth.session.shopId || "stall-03"
+    auth.session.shopId
   );
   if (!ok) {
     return NextResponse.json({ error: "Coupon not found for your stall" }, { status: 404 });
