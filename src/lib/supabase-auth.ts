@@ -43,11 +43,15 @@ export function resolveSupabaseAuthConfig(): SupabaseConfig | null {
   if (!serviceKey) return null;
 
   const projectRef = decodeJwtRef(serviceKey);
-  const rawUrl = (
+  const envUrl = (
     process.env.NEXT_PUBLIC_SUPABASE_URL ||
     process.env.SUPABASE_URL ||
-    (projectRef ? `https://${projectRef}.supabase.co` : "")
+    ""
   ).trim();
+  const rawUrl =
+    projectRef && (!envUrl || !envUrl.includes(projectRef))
+      ? `https://${projectRef}.supabase.co`
+      : envUrl || (projectRef ? `https://${projectRef}.supabase.co` : "");
 
   if (!rawUrl) return null;
 
