@@ -1,0 +1,324 @@
+import { DEFAULT_PARK_ID } from "@/lib/seed";
+import type { UserRole } from "@/types/manomay";
+
+export interface SupabaseConfig {
+  url: string;
+  serviceKey: string;
+  projectRef: string | null;
+}
+
+export interface SupabaseAuthenticatedUser {
+  userId: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  shopId?: string;
+  shopName?: string;
+  shopSlug?: string;
+  stallNumber?: string;
+  cuisine?: string;
+  parkId: string;
+}
+
+function decodeJwtRef(jwt: string): string | null {
+  try {
+    const parts = jwt.split(".");
+    if (parts.length < 2) return null;
+    const payloadJson = Buffer.from(parts[1], "base64url").toString("utf8");
+    const parsed = JSON.parse(payloadJson) as { ref?: string };
+    return typeof parsed.ref === "string" ? parsed.ref : null;
+  } catch {
+    return null;
+  }
+}
+
+export function resolveSupabaseAuthConfig(): SupabaseConfig | null {
+  const serviceKey = (
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.SUPABASE_KEY ||
+    ""
+  ).trim();
+
+  if (!serviceKey) return null;
+
+  const projectRef = decodeJwtRef(serviceKey);
+  const rawUrl = (
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    process.env.SUPABASE_URL ||
+    (projectRef ? `https://${projectRef}.supabase.co` : "")
+  ).trim();
+
+  if (!rawUrl) return null;
+
+  return {
+    url: rawUrl.replace(/\/+$/, ""),
+    serviceKey,
+    projectRef,
+  };
+}
+
+export async function checkSupabaseAuthHealth(): Promise<{
+  configured: boolean;
+  connected: boolean;
+  projectRef: string | null;
+  error: string | null;
+}> {
+  const cfg = resolveSupabaseAuthConfig();
+  if (!cfg) {
+    return {
+      configured: false,
+      connected: false,
+      projectRef: null,
+      error: "Supabase URL or service role key not configured",
+    };
+  }
+
+  try {
+    const res = await fetch(`${cfg.url}/auth/v1/settings`, {
+      headers: {
+        apikey: cfg.serviceKey,
+        Authorization: `Bearer ${cfg.serviceKey}`,
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) {
+      return {
+        configured: true,
+        connected: false,
+        projectRef: cfg.projectRef,
+        error: `Supabase Auth returned HTTP ${res.status}`,
+      };
+    }
+    return {
+      configured: true,
+      connected: true,
+      projectRef: cfg.projectRef,
+      error: null,
+    };
+  } catch (err) {
+    return {
+      configured: true,
+      connected: false,
+      projectRef: cfg.projectRef,
+      error: err instanceof Error ? err.message : "Supabase Auth unreachable",
+    };
+  }
+}
+
+export async function supabaseCreateUser(input: {
+  email: string;
+  password: string;
+  name: string;
+  role: "customer" | "vendor";
+  phone?: string;
+  shopId?: string;
+  shopName?: string;
+  shopSlug?: string;
+  stallNumber?: string;
+  cuisine?: string;
+}): Promise<
+  | { skipped: true }
+  | { skipped: false; ok: true; user: SupabaseAuthenticatedUser }
+  | { skipped: false; ok: false; status: number; error: string }
+> {
+  const cfg = resolveSupabaseAuthConfig();
+  if (!cfg) return { skipped: true };
+
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const res = await fetch(`${cfg.url}/auth/v1/admin/users`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: cfg.serviceKey,
+      Authorization: `Bearer ${cfg.serviceKey}`,
+    },
+    body: JSON.stringify({
+      email: normalizedEmail,
+      password: input.password,
+      email_confirm: true,
+      user_metadata: {
+        name: input.name.trim(),
+        role: input.role,
+        phone: input.phone?.trim() || "",
+        shopId: input.shopId,
+        shopName: input.shopName,
+        shopSlug: input.shopSlug,
+        stallNumber: input.stallNumber,
+        cuisine: input.cuisine,
+        parkId: DEFAULT_PARK_ID,
+      },
+    }),
+    cache: "no-store",
+  });
+
+  const data = (await res.json().catch(() => ({}))) as {
+    id?: string;
+    msg?: string;
+    message?: string;
+    error_description?: string;
+  };
+
+  if (!res.ok) {
+    const errText =
+      data.msg || data.message || data.error_description || "Registration failed";
+    if (
+      res.status === 422 ||
+      errText.toLowerCase().includes("already") ||
+      errText.toLowerCase().includes("registered")
+    ) {
+      return {
+        skipped: false,
+        ok: false,
+        status: 409,
+        error: "An account with this email already exists.",
+      };
+    }
+    return {
+      skipped: false,
+      ok: false,
+      status: res.status >= 400 ? res.status : 500,
+      error: errText,
+    };
+  }
+
+  return {
+    skipped: false,
+    ok: true,
+    user: {
+      userId: data.id || `sb-${Date.now().toString(36)}`,
+      name: input.name.trim(),
+      email: normalizedEmail,
+      role: input.role,
+      shopId: input.shopId,
+      shopName: input.shopName,
+      shopSlug: input.shopSlug,
+      stallNumber: input.stallNumber,
+      cuisine: input.cuisine,
+      parkId: DEFAULT_PARK_ID,
+    },
+  };
+}
+
+async function findSupabaseUserByEmail(
+  cfg: SupabaseConfig,
+  email: string
+): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `${cfg.url}/auth/v1/admin/users?page=1&per_page=100`,
+      {
+        headers: {
+          apikey: cfg.serviceKey,
+          Authorization: `Bearer ${cfg.serviceKey}`,
+        },
+        cache: "no-store",
+      }
+    );
+    if (!res.ok) return false;
+    const data = (await res.json()) as {
+      users?: Array<{ email?: string }>;
+    };
+    const lower = email.toLowerCase();
+    return Boolean(data.users?.some((u) => u.email?.toLowerCase() === lower));
+  } catch {
+    return false;
+  }
+}
+
+export async function supabasePasswordLogin(input: {
+  email: string;
+  password: string;
+  expectedRole?: UserRole;
+}): Promise<
+  | { found: false }
+  | { found: true; ok: true; user: SupabaseAuthenticatedUser }
+  | { found: true; ok: false; status: number; error: string }
+> {
+  const cfg = resolveSupabaseAuthConfig();
+  if (!cfg) return { found: false };
+
+  const normalizedEmail = input.email.trim().toLowerCase();
+
+  try {
+    const res = await fetch(`${cfg.url}/auth/v1/token?grant_type=password`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: cfg.serviceKey,
+        Authorization: `Bearer ${cfg.serviceKey}`,
+      },
+      body: JSON.stringify({
+        email: normalizedEmail,
+        password: input.password,
+      }),
+      cache: "no-store",
+    });
+
+    if (!res.ok) {
+      const existsInSupabase = await findSupabaseUserByEmail(
+        cfg,
+        normalizedEmail
+      );
+      if (existsInSupabase) {
+        return {
+          found: true,
+          ok: false,
+          status: 401,
+          error: "Invalid email or password.",
+        };
+      }
+      return { found: false };
+    }
+
+    const data = (await res.json()) as {
+      user?: {
+        id?: string;
+        email?: string;
+        user_metadata?: Record<string, unknown>;
+      };
+    };
+
+    const sbUser = data.user;
+    if (!sbUser?.id) return { found: false };
+
+    const meta = sbUser.user_metadata || {};
+    const userRole = (
+      typeof meta.role === "string" ? meta.role : "customer"
+    ) as UserRole;
+
+    if (input.expectedRole && userRole !== input.expectedRole) {
+      return {
+        found: true,
+        ok: false,
+        status: 403,
+        error: `Account belongs to the ${userRole} portal, not ${input.expectedRole}.`,
+      };
+    }
+
+    return {
+      found: true,
+      ok: true,
+      user: {
+        userId: sbUser.id,
+        name:
+          typeof meta.name === "string" && meta.name.trim()
+            ? meta.name.trim()
+            : normalizedEmail.split("@")[0],
+        email: sbUser.email || normalizedEmail,
+        role: userRole,
+        shopId: typeof meta.shopId === "string" ? meta.shopId : undefined,
+        shopName: typeof meta.shopName === "string" ? meta.shopName : undefined,
+        shopSlug: typeof meta.shopSlug === "string" ? meta.shopSlug : undefined,
+        stallNumber:
+          typeof meta.stallNumber === "string" ? meta.stallNumber : undefined,
+        cuisine: typeof meta.cuisine === "string" ? meta.cuisine : undefined,
+        parkId:
+          typeof meta.parkId === "string" ? meta.parkId : DEFAULT_PARK_ID,
+      },
+    };
+  } catch {
+    return { found: false };
+  }
+}

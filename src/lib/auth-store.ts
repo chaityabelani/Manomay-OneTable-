@@ -5,6 +5,10 @@ import {
   listShops,
 } from "@/lib/data-service";
 import { hashPassword, verifyPassword } from "@/lib/password";
+import {
+  supabaseCreateUser,
+  supabasePasswordLogin,
+} from "@/lib/supabase-auth";
 import { DEFAULT_PARK_ID } from "@/lib/seed";
 import type { ShopDTO, UserProfileDTO, UserRole } from "@/types/manomay";
 
@@ -72,6 +76,48 @@ export async function registerAccount(input: {
   const normalizedEmail = input.email.trim().toLowerCase();
   const cleanName = input.name.trim();
   const passwordHash = await hashPassword(input.password);
+
+  // Precompute stall identity for vendor registrations so Supabase Auth metadata & local/DB stay synced
+  let shopId: string | undefined;
+  let shopName: string | undefined;
+  let shopSlug: string | undefined;
+  let stallNumber: string | undefined;
+  let resolvedCuisine: string | undefined;
+
+  if (input.role === "vendor") {
+    shopId = `stall-${Date.now().toString(36)}`;
+    shopName = input.stallName?.trim() || `${cleanName}'s Kitchen`;
+    const slugBase = shopName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+    shopSlug = `${slugBase || "stall"}-${Date.now().toString(36).slice(-4)}`;
+    stallNumber = `STALL-${Math.floor(10 + Math.random() * 89)}`;
+    resolvedCuisine = input.cuisine?.trim() || "Multi-Cuisine";
+  }
+
+  // Register inside Supabase Auth when service role key is configured
+  const sbSignup = await supabaseCreateUser({
+    email: normalizedEmail,
+    password: input.password,
+    name: cleanName,
+    role: input.role,
+    phone: input.phone,
+    shopId,
+    shopName,
+    shopSlug,
+    stallNumber,
+    cuisine: resolvedCuisine,
+  });
+  if (!sbSignup.skipped && !sbSignup.ok) {
+    return { ok: false, status: sbSignup.status, error: sbSignup.error };
+  }
+
+  const resolvedUserId =
+    !sbSignup.skipped && sbSignup.ok
+      ? sbSignup.user.userId
+      : `usr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
   const pool = await ensureSupabasePool();
 
   if (pool) {
@@ -91,24 +137,7 @@ export async function registerAccount(input: {
         };
       }
 
-      const userId = `usr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-      let shopId: string | undefined;
-      let shopName: string | undefined;
-      let shopSlug: string | undefined;
-      let stallNumber: string | undefined;
-      let resolvedCuisine: string | undefined;
-
-      if (input.role === "vendor") {
-        shopId = `stall-${Date.now().toString(36)}`;
-        shopName = input.stallName?.trim() || `${cleanName}'s Kitchen`;
-        const slugBase = shopName
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, "-")
-          .replace(/^-|-$/g, "");
-        shopSlug = `${slugBase || "stall"}-${Date.now().toString(36).slice(-4)}`;
-        stallNumber = `STALL-${Math.floor(10 + Math.random() * 89)}`;
-        resolvedCuisine = input.cuisine?.trim() || "Multi-Cuisine";
-
+      if (input.role === "vendor" && shopId && shopName && shopSlug && stallNumber) {
         await client.query(
           `INSERT INTO shops (id, park_id, slug, stall_number, name, cuisine, tagline, bio, is_veg_only, is_open, verification_status)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, FALSE, TRUE, 'verified')`,
@@ -118,9 +147,9 @@ export async function registerAccount(input: {
             shopSlug,
             stallNumber,
             shopName,
-            resolvedCuisine,
+            resolvedCuisine || "Multi-Cuisine",
             "Freshly prepared food-park stall",
-            `Independent kitchen operated by ${cleanName}, serving freshly prepared ${resolvedCuisine}.`,
+            `Independent kitchen operated by ${cleanName}, serving freshly prepared ${resolvedCuisine || "house specialties"}.`,
           ]
         );
       }
@@ -129,7 +158,7 @@ export async function registerAccount(input: {
         `INSERT INTO users (id, name, email, password_hash, phone, role, shop_id, park_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
         [
-          userId,
+          resolvedUserId,
           cleanName,
           normalizedEmail,
           passwordHash,
@@ -144,7 +173,7 @@ export async function registerAccount(input: {
       return {
         ok: true,
         user: {
-          userId,
+          userId: resolvedUserId,
           name: cleanName,
           email: normalizedEmail,
           role: input.role,
@@ -165,9 +194,9 @@ export async function registerAccount(input: {
     }
   }
 
-  // Fallback demo-memory registration when Postgres is unreachable
+  // Fallback demo-memory registration when Postgres pool is unavailable
   const mem = getMemoryStore();
-  if (mem.users.some((u) => u.email.toLowerCase() === normalizedEmail)) {
+  if (sbSignup.skipped && mem.users.some((u) => u.email.toLowerCase() === normalizedEmail)) {
     return {
       ok: false,
       status: 409,
@@ -175,33 +204,16 @@ export async function registerAccount(input: {
     };
   }
 
-  const userId = `usr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-  let shopId: string | undefined;
-  let shopName: string | undefined;
-  let shopSlug: string | undefined;
-  let stallNumber: string | undefined;
-  let resolvedCuisine: string | undefined;
-
-  if (input.role === "vendor") {
-    shopId = `stall-${Date.now().toString(36)}`;
-    shopName = input.stallName?.trim() || `${cleanName}'s Kitchen`;
-    const slugBase = shopName
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "");
-    shopSlug = `${slugBase || "stall"}-${Date.now().toString(36).slice(-4)}`;
-    stallNumber = `STALL-${Math.floor(10 + Math.random() * 89)}`;
-    resolvedCuisine = input.cuisine?.trim() || "Multi-Cuisine";
-
+  if (input.role === "vendor" && shopId && shopName && shopSlug && stallNumber) {
     mem.shops.push({
       id: shopId,
       parkId: DEFAULT_PARK_ID,
       slug: shopSlug,
       stallNumber,
       name: shopName,
-      cuisine: resolvedCuisine,
+      cuisine: resolvedCuisine || "Multi-Cuisine",
       tagline: "Freshly prepared food-park stall",
-      bio: `Independent kitchen operated by ${cleanName}, serving freshly prepared ${resolvedCuisine}.`,
+      bio: `Independent kitchen operated by ${cleanName}, serving freshly prepared ${resolvedCuisine || "house specialties"}.`,
       isVegOnly: false,
       isOpen: true,
       rushMinutesOffset: 0,
@@ -212,7 +224,7 @@ export async function registerAccount(input: {
   }
 
   const newUser: UserProfileDTO = {
-    id: userId,
+    id: resolvedUserId,
     name: cleanName,
     email: normalizedEmail,
     phone: input.phone?.trim() || "",
@@ -224,13 +236,15 @@ export async function registerAccount(input: {
     shopId,
     createdAt: new Date().toISOString(),
   };
-  mem.users.unshift(newUser);
+  if (!mem.users.some((u) => u.email.toLowerCase() === normalizedEmail)) {
+    mem.users.unshift(newUser);
+  }
   mem.passwordHashes[normalizedEmail] = passwordHash;
 
   return {
     ok: true,
     user: {
-      userId,
+      userId: resolvedUserId,
       name: cleanName,
       email: normalizedEmail,
       role: input.role,
@@ -254,6 +268,20 @@ export async function authenticateRegisteredUser(input: {
   | { found: true; ok: false; status: number; error: string }
 > {
   const normalizedEmail = input.email.trim().toLowerCase();
+
+  // 1. Authenticate against Supabase Auth first when configured
+  const sbLogin = await supabasePasswordLogin({
+    email: normalizedEmail,
+    password: input.password,
+    expectedRole: input.role,
+  });
+  if (sbLogin.found) {
+    if (!sbLogin.ok) {
+      return { found: true, ok: false, status: sbLogin.status, error: sbLogin.error };
+    }
+    return { found: true, ok: true, user: sbLogin.user };
+  }
+
   const pool = await ensureSupabasePool();
 
   if (pool) {

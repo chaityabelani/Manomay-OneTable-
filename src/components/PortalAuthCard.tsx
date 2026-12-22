@@ -35,9 +35,16 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
     Array<{ id: string; stallNumber: string; name: string; cuisine: string }>
   >([]);
   const [submitting, setSubmitting] = useState(false);
+  const [supabaseAuthActive, setSupabaseAuthActive] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    fetch("/api/auth/role")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.supabaseAuthConfigured) setSupabaseAuthActive(true);
+      })
+      .catch(() => {});
     if (!isVendor || isSignup) return;
     fetch("/api/vendors/options")
       .then((r) => (r.ok ? r.json() : null))
@@ -135,6 +142,12 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
               <p className="mt-3 text-sm text-[#6B645C] leading-relaxed">
                 {subtitle}
               </p>
+              {supabaseAuthActive && (
+                <div className="mt-4 inline-flex items-center gap-1.5 rounded-[4px] border border-[#2D5A43] bg-[#FFFFFF] px-2.5 py-1 mono-num text-[10px] font-semibold text-[#2D5A43]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#2D5A43]" />
+                  <span>SUPABASE AUTH CONNECTED</span>
+                </div>
+              )}
             </div>
 
             <div className="mt-8 pt-5 border-t border-[#EAE4DA] space-y-2 text-xs">

@@ -68,13 +68,17 @@ export function LoginView() {
     Array<{ id: string; stallNumber: string; name: string; cuisine: string }>
   >([]);
   const [session, setSession] = useState<SessionInfo | null>(null);
+  const [supabaseAuthActive, setSupabaseAuthActive] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/auth/role")
       .then((r) => r.json())
-      .then((d) => setSession(d.session ?? null))
+      .then((d) => {
+        setSession(d.session ?? null);
+        setSupabaseAuthActive(Boolean(d.supabaseAuthConfigured));
+      })
       .catch(() => {});
     fetch("/api/vendors/options")
       .then((r) => (r.ok ? r.json() : null))
@@ -232,8 +236,13 @@ export function LoginView() {
               </div>
             </div>
           ) : (
-            <div className="mt-8 pt-5 border-t border-[#EAE4DA] text-xs text-[#6B645C] mono-num">
-              PROTECTED BY EDGE JWT MIDDLEWARE · RBAC ISOLATION
+            <div className="mt-8 pt-5 border-t border-[#EAE4DA] text-xs text-[#6B645C] mono-num flex items-center justify-between gap-2">
+              <span>PROTECTED BY EDGE JWT · RBAC ISOLATION</span>
+              {supabaseAuthActive && (
+                <span className="text-[#2D5A43] font-semibold">
+                  SUPABASE AUTH LIVE
+                </span>
+              )}
             </div>
           )}
         </div>

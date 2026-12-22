@@ -5,13 +5,19 @@ import {
   authenticateRegisteredUser,
   resolveVendorShopForLogin,
 } from "@/lib/auth-store";
+import { resolveSupabaseAuthConfig } from "@/lib/supabase-auth";
 import type { UserRole } from "@/types/manomay";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   const session = await getCurrentSession();
-  return NextResponse.json({ session });
+  const sb = resolveSupabaseAuthConfig();
+  return NextResponse.json({
+    session,
+    supabaseAuthConfigured: Boolean(sb),
+    supabaseProjectRef: sb?.projectRef ?? null,
+  });
 }
 
 const LoginSchema = z.object({
