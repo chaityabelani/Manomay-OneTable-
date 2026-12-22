@@ -124,8 +124,7 @@ export function LoginView() {
         nextPath && (!required || required === selectedRole) && selectedRole !== "vendor"
           ? nextPath
           : fallbackDest;
-      router.push(dest);
-      router.refresh();
+      window.location.assign(dest);
     } finally {
       setSubmitting(false);
     }

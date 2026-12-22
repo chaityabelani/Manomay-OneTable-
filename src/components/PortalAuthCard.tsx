@@ -94,8 +94,7 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
       }
 
       const dest = isVendor ? "/vendor" : "/menu?table=08";
-      router.push(data.redirectTo || dest);
-      router.refresh();
+      window.location.assign(data.redirectTo || dest);
     } catch {
       setError("Network error. Please retry.");
     } finally {

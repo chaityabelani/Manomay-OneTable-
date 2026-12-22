@@ -14,19 +14,25 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const auth = await requireRole(["customer", "vendor", "super-admin"]);
+  const { searchParams } = req.nextUrl;
+  const groupId = searchParams.get("groupId");
+  const tableNumber = searchParams.get("table") || undefined;
+  const parkId = searchParams.get("parkId") || undefined;
+
+  const auth = await requireRole(
+    tableNumber || groupId
+      ? ["customer", "super-admin", "vendor"]
+      : ["vendor", "super-admin", "customer"]
+  );
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
-  const { searchParams } = req.nextUrl;
-  const groupId = searchParams.get("groupId");
+
   // Strict tenant isolation: Vendors can ONLY read their own stall's orders
   const shopId =
     auth.session.role === "vendor"
       ? auth.session.shopId || "stall-03"
       : searchParams.get("shopId") || undefined;
-  const tableNumber = searchParams.get("table") || undefined;
-  const parkId = searchParams.get("parkId") || undefined;
 
   if (groupId) {
     const group = await getOrderGroupWithOrders(groupId);

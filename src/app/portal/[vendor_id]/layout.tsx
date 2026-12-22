@@ -16,7 +16,7 @@ export default async function VendorPortalLayout({
   params,
 }: PortalLayoutProps) {
   const { vendor_id } = await params;
-  const session = await getCurrentSession();
+  const session = await getCurrentSession("vendor");
 
   if (!session || session.role !== "vendor") {
     redirect("/login/vendor");

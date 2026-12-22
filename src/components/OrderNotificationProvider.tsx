@@ -179,7 +179,13 @@ export function OrderNotificationProvider({
     }
 
     let cancelled = false;
-    fetch("/api/auth/role", { cache: "no-store" })
+    const scope =
+      pathname.startsWith("/portal/") || pathname.startsWith("/vendor")
+        ? "vendor"
+        : pathname.startsWith("/admin")
+          ? "admin"
+          : "customer";
+    fetch(`/api/auth/role?scope=${scope}`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!cancelled) {

@@ -20,9 +20,23 @@ export function BroadsheetHeader() {
   const [userName, setUserName] = useState<string | null>(null);
   const [shopId, setShopId] = useState<string | null>(null);
 
+  const scope =
+    pathname.startsWith("/portal/") || pathname.startsWith("/vendor")
+      ? "vendor"
+      : pathname.startsWith("/admin")
+        ? "admin"
+        : pathname.startsWith("/menu") ||
+            pathname.startsWith("/dashboard") ||
+            pathname.startsWith("/cart") ||
+            pathname.startsWith("/checkout") ||
+            pathname.startsWith("/confirmation")
+          ? "customer"
+          : "";
+
   useEffect(() => {
     setMounted(true);
-    fetch("/api/auth/role")
+    const url = scope ? `/api/auth/role?scope=${scope}` : "/api/auth/role";
+    fetch(url, { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
         setRole(d.session?.role ?? null);
@@ -30,15 +44,17 @@ export function BroadsheetHeader() {
         setShopId(d.session?.shopId ?? null);
       })
       .catch(() => {});
-  }, [pathname]);
+  }, [pathname, scope]);
 
   const handleSignOut = async () => {
-    await fetch("/api/auth/role", { method: "DELETE" });
+    const deleteUrl = scope
+      ? `/api/auth/role?scope=${scope}`
+      : "/api/auth/role?scope=all";
+    await fetch(deleteUrl, { method: "DELETE" });
     setRole(null);
     setUserName(null);
     setShopId(null);
-    router.push("/");
-    router.refresh();
+    window.location.assign("/");
   };
 
   const isAuthScreen = pathname === "/" || pathname === "/login";

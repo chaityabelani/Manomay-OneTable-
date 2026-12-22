@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { AUTH_COOKIE_NAME, signRoleToken } from "@/lib/auth";
+import { setRoleSessionCookies, signRoleToken } from "@/lib/auth";
 import { registerAccount } from "@/lib/auth-store";
 
 export const dynamic = "force-dynamic";
@@ -68,13 +68,7 @@ export async function POST(req: NextRequest) {
       },
       { status: 201 }
     );
-    res.cookies.set(AUTH_COOKIE_NAME, token, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: 60 * 60 * 24,
-    });
+    setRoleSessionCookies(res, result.user.role, token);
     return res;
   } catch (err) {
     console.error("[POST /api/auth/register]", err);

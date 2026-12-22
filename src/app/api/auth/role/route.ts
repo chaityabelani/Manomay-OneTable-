@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { AUTH_COOKIE_NAME, getCurrentSession, signRoleToken } from "@/lib/auth";
+import {
+  clearRoleSessionCookies,
+  getCurrentSession,
+  setRoleSessionCookies,
+  signRoleToken,
+} from "@/lib/auth";
 import {
   authenticateRegisteredUser,
   resolveVendorShopForLogin,
@@ -10,8 +15,17 @@ import type { UserRole } from "@/types/manomay";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  const session = await getCurrentSession();
+function parseScopeParam(raw: string | null): UserRole | undefined {
+  if (raw === "customer" || raw === "vendor" || raw === "super-admin") {
+    return raw;
+  }
+  if (raw === "admin") return "super-admin";
+  return undefined;
+}
+
+export async function GET(req: NextRequest) {
+  const scope = parseScopeParam(req.nextUrl.searchParams.get("scope"));
+  const session = await getCurrentSession(scope);
   const sb = resolveSupabaseAuthConfig();
   return NextResponse.json({
     session,
@@ -85,13 +99,7 @@ export async function POST(req: NextRequest) {
               ? "/admin"
               : "/menu?table=08",
       });
-      res.cookies.set(AUTH_COOKIE_NAME, token, {
-        httpOnly: true,
-        sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
-        path: "/",
-        maxAge: 60 * 60 * 24,
-      });
+      setRoleSessionCookies(res, authResult.user.role, token);
       return res;
     }
   }
@@ -102,7 +110,8 @@ export async function POST(req: NextRequest) {
       ? await resolveVendorShopForLogin(email, shopId)
       : null;
 
-  const assignedShopId = role === "vendor" ? matchedShop?.id || shopId || "stall-03" : undefined;
+  const assignedShopId =
+    role === "vendor" ? matchedShop?.id || shopId || "stall-03" : undefined;
 
   const resolvedName =
     name?.trim() ||
@@ -144,18 +153,13 @@ export async function POST(req: NextRequest) {
           ? "/admin"
           : "/menu?table=08",
   });
-  res.cookies.set(AUTH_COOKIE_NAME, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 60 * 60 * 24,
-  });
+  setRoleSessionCookies(res, role as UserRole, token);
   return res;
 }
 
-export async function DELETE() {
+export async function DELETE(req: NextRequest) {
+  const scope = parseScopeParam(req.nextUrl.searchParams.get("scope"));
   const res = NextResponse.json({ ok: true });
-  res.cookies.delete(AUTH_COOKIE_NAME);
+  clearRoleSessionCookies(res, scope || "all");
   return res;
 }

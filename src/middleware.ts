@@ -2,6 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { jwtVerify } from "jose";
 
 const COOKIE_NAME = "manomay_auth";
+const ROLE_COOKIES: Record<string, string> = {
+  customer: "manomay_customer",
+  vendor: "manomay_vendor",
+  "super-admin": "manomay_admin",
+};
 
 function getJwtSecret(): Uint8Array {
   const secret = process.env.JWT_SECRET || "manomay-dev-jwt-secret-change-me";
@@ -31,6 +36,21 @@ const ROLE_RULES: Array<{ prefix: string; allowedRoles: string[] }> = [
   { prefix: "/home", allowedRoles: ["customer", "vendor", "super-admin"] },
 ];
 
+async function readJwtToken(
+  token: string | undefined
+): Promise<{ role: string | null; shopId: string | null }> {
+  if (!token) return { role: null, shopId: null };
+  try {
+    const { payload } = await jwtVerify(token, getJwtSecret());
+    return {
+      role: typeof payload.role === "string" ? payload.role : null,
+      shopId: typeof payload.shopId === "string" ? payload.shopId : null,
+    };
+  } catch {
+    return { role: null, shopId: null };
+  }
+}
+
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
@@ -42,34 +62,41 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next();
   }
 
-  const token = req.cookies.get(COOKIE_NAME)?.value;
+  const matched = ROLE_RULES.find((r) => pathname.startsWith(r.prefix));
+
   let role: string | null = null;
   let shopId: string | null = null;
 
-  if (token) {
-    try {
-      const { payload } = await jwtVerify(token, getJwtSecret());
-      role = typeof payload.role === "string" ? payload.role : null;
-      shopId = typeof payload.shopId === "string" ? payload.shopId : null;
-    } catch {
-      role = null;
-      shopId = null;
+  // Prefer the role-scoped cookie matching this route so simultaneous tabs stay isolated
+  if (matched) {
+    for (const allowedRole of matched.allowedRoles) {
+      const cookieName = ROLE_COOKIES[allowedRole];
+      const parsed = await readJwtToken(req.cookies.get(cookieName)?.value);
+      if (parsed.role === allowedRole) {
+        role = parsed.role;
+        shopId = parsed.shopId;
+        break;
+      }
     }
   }
 
-  // Require login for all application pages
+  // Fallback to general session cookie if no matching role-scoped cookie was present
+  if (!role) {
+    const fallback = await readJwtToken(req.cookies.get(COOKIE_NAME)?.value);
+    role = fallback.role;
+    shopId = fallback.shopId;
+  }
+
   if (!role) {
     const loginUrl = req.nextUrl.clone();
     loginUrl.pathname = "/";
     loginUrl.searchParams.set("next", pathname);
-    const matched = ROLE_RULES.find((r) => pathname.startsWith(r.prefix));
     if (matched) {
       loginUrl.searchParams.set("required", matched.allowedRoles[0]);
     }
     return NextResponse.redirect(loginUrl);
   }
 
-  const matched = ROLE_RULES.find((r) => pathname.startsWith(r.prefix));
   if (matched && !matched.allowedRoles.includes(role)) {
     const loginUrl = req.nextUrl.clone();
     loginUrl.pathname = "/";
