@@ -47,7 +47,7 @@ export default async function BroadsheetHomePage() {
 
               <div className="mt-8 pt-6 border-t border-[#D6CFC2]">
                 <p className="mono-num text-xs font-semibold uppercase tracking-wider text-[#1C1917] mb-3">
-                  01 / BIND YOUR TABLE SESSION (GET /MENU?TABLE=X)
+                  01 / CHANGE OR BIND YOUR TABLE NUMBER
                 </p>
                 <TableNumberInput defaultTable="08" />
                 <div className="mt-3">
