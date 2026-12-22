@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Fraunces, IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import { OrderNotificationProvider } from "@/components/OrderNotificationProvider";
+import { SplashPreloader } from "@/components/SplashPreloader";
 import "./globals.css";
 
 const fraunces = Fraunces({
@@ -41,6 +42,7 @@ export default function RootLayout({
       className={`${fraunces.variable} ${ibmPlexSans.variable} ${ibmPlexMono.variable}`}
     >
       <body className="min-h-screen bg-[#FAF8F4] text-[#1E1B18] font-sans">
+        <SplashPreloader />
         <OrderNotificationProvider>{children}</OrderNotificationProvider>
       </body>
     </html>
