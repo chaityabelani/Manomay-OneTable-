@@ -18,6 +18,7 @@ const PUBLIC_PATHS = [
   "/login",
   "/login/consumer",
   "/login/vendor",
+  "/login/admin",
   "/signup/consumer",
   "/signup/vendor",
 ];

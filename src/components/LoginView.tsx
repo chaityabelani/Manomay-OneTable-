@@ -42,7 +42,7 @@ const ROLE_CONFIG: Record<
   },
   "super-admin": {
     label: "Admin",
-    placeholderEmail: "admin@company.com",
+    placeholderEmail: "admin@manomay.in",
     defaultDest: "/admin",
     description: "Platform governance, vendor KYC verification, moderation, transaction logs, and DB backups.",
     badge: "SUPER-USER + MFA",
@@ -50,7 +50,11 @@ const ROLE_CONFIG: Record<
   },
 };
 
-export function LoginView() {
+interface LoginViewProps {
+  initialRole?: UserRole;
+}
+
+export function LoginView({ initialRole }: LoginViewProps = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const required = searchParams.get("required") as UserRole | null;
@@ -58,7 +62,11 @@ export function LoginView() {
   const nextPath = searchParams.get("next");
 
   const [selectedRole, setSelectedRole] = useState<UserRole>(
-    required && ROLE_CONFIG[required] ? required : "customer"
+    initialRole && ROLE_CONFIG[initialRole]
+      ? initialRole
+      : required && ROLE_CONFIG[required]
+        ? required
+        : "customer"
   );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -106,6 +114,7 @@ export function LoginView() {
           role: selectedRole,
           email: email.trim(),
           password,
+          mfaPin: selectedRole === "super-admin" ? mfaPin.trim() : undefined,
           shopId:
             selectedRole === "vendor" && selectedVendorShopId !== "auto"
               ? selectedVendorShopId

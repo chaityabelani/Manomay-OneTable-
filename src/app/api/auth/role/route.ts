@@ -38,9 +38,18 @@ const LoginSchema = z.object({
   role: z.enum(["customer", "vendor", "super-admin"]).default("customer"),
   email: z.string().email().optional(),
   password: z.string().min(4).optional(),
+  mfaPin: z.string().optional(),
   name: z.string().optional(),
   shopId: z.string().optional(),
 });
+
+function getAdminAuthConfig() {
+  return {
+    email: (process.env.ADMIN_EMAIL || "admin@manomay.in").trim().toLowerCase(),
+    password: process.env.ADMIN_PASSWORD || "Manomay@Admin2026",
+    mfaCode: (process.env.ADMIN_MFA_CODE || "409108").trim(),
+  };
+}
 
 export async function POST(req: NextRequest) {
   const body = await req.json();
@@ -56,7 +65,18 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { role, email, password, name, shopId } = parsed.data;
+  const { role, email, password, mfaPin, name, shopId } = parsed.data;
+
+  // Enforce Admin MFA code upfront for super-admin access
+  if (role === "super-admin") {
+    const adminCfg = getAdminAuthConfig();
+    if (!mfaPin || mfaPin.trim() !== adminCfg.mfaCode) {
+      return NextResponse.json(
+        { error: "Invalid Admin MFA Auth Code." },
+        { status: 401 }
+      );
+    }
+  }
 
   // 1. Verify registered password-hashed accounts first
   if (email && password) {
@@ -111,7 +131,22 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // 2. Match existing food-park stall when logging in with an unregistered demo/stall email
+  // 2. Super-Admin server-verified credential check when not in Supabase Auth
+  if (role === "super-admin") {
+    const adminCfg = getAdminAuthConfig();
+    if (
+      !email ||
+      email.trim().toLowerCase() !== adminCfg.email ||
+      password !== adminCfg.password
+    ) {
+      return NextResponse.json(
+        { error: "Invalid Admin email or password." },
+        { status: 401 }
+      );
+    }
+  }
+
+  // 3. Match existing food-park stall when logging in with an unregistered demo/stall email
   const matchedShop =
     role === "vendor"
       ? await resolveVendorShopForLogin(email, shopId)
