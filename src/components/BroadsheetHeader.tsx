@@ -108,9 +108,7 @@ export function BroadsheetHeader() {
           ]
         : role === "super-admin"
           ? [
-              { href: "/home", label: "Home", match: "/home" },
               { href: "/admin", label: "Admin Center", match: "/admin" },
-              { href: `/menu?table=${encodeURIComponent(tableNumber.replace("TBL-", ""))}`, label: "Menu", match: "/menu" },
               { href: "/park/park-indiranagar-01/board", label: "TV Board", match: "/board" },
             ]
           : [];
@@ -191,6 +189,14 @@ export function BroadsheetHeader() {
                 <span className="ml-2 mono-num text-[11px] text-[#6B645C]">
                   {userName} ({role})
                 </span>
+                {role === "super-admin" && (
+                  <Link
+                    href="/admin"
+                    className="mono-num text-[11px] font-medium text-[#1E1B18] border border-[#EAE4DA] bg-[#FFFFFF] px-2.5 py-1 rounded-[4px]"
+                  >
+                    Admin
+                  </Link>
+                )}
                 <button
                   type="button"
                   onClick={handleSignOut}
@@ -208,6 +214,14 @@ export function BroadsheetHeader() {
                     className="mono-num text-[11px] font-medium text-[#1E1B18] border border-[#EAE4DA] bg-[#FFFFFF] px-2.5 py-1 rounded-[4px]"
                   >
                     Account
+                  </Link>
+                )}
+                {role === "super-admin" && (
+                  <Link
+                    href="/admin"
+                    className="mono-num text-[11px] font-medium text-[#1E1B18] border border-[#EAE4DA] bg-[#FFFFFF] px-2.5 py-1 rounded-[4px]"
+                  >
+                    Admin
                   </Link>
                 )}
                 <button

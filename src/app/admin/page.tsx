@@ -1,7 +1,7 @@
 import React from "react";
 import { BroadsheetHeader } from "@/components/BroadsheetHeader";
 import { AdminControlClient } from "@/app/admin/AdminControlClient";
-import { getFoodPark, listOrders, listShops } from "@/lib/data-service";
+import { getFoodPark, listOrders, listProducts, listShops } from "@/lib/data-service";
 import {
   getPlatformSettings,
   listAllUsers,
@@ -14,10 +14,11 @@ import { signTableToken } from "@/lib/table-session";
 export const dynamic = "force-dynamic";
 
 export default async function AdminPage() {
-  const [park, shops, users, orders, reviews, payouts, settings, auditLogs] =
+  const [park, shops, products, users, orders, reviews, payouts, settings, auditLogs] =
     await Promise.all([
       getFoodPark(),
       listShops(),
+      listProducts({ includeUnavailable: true }),
       listAllUsers(),
       listOrders(),
       listReviews(true),
@@ -42,6 +43,7 @@ export default async function AdminPage() {
       <AdminControlClient
         initialPark={park}
         initialShops={shops}
+        initialProducts={products}
         initialUsers={users}
         initialOrders={orders}
         initialReviews={reviews}

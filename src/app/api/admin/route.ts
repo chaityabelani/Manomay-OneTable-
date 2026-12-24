@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { getFoodPark, listOrders, listShops } from "@/lib/data-service";
+import { getFoodPark, listOrders, listProducts, listShops } from "@/lib/data-service";
 import {
   listAllUsers,
   listAuditLogs,
@@ -22,10 +22,11 @@ export async function GET() {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  const [park, shops, users, orders, reviews, payouts, settings, auditLogs] =
+  const [park, shops, products, users, orders, reviews, payouts, settings, auditLogs] =
     await Promise.all([
       getFoodPark(),
       listShops(),
+      listProducts({ includeUnavailable: true }),
       listAllUsers(),
       listOrders(),
       listReviews(true),
@@ -37,6 +38,7 @@ export async function GET() {
   return NextResponse.json({
     park,
     shops,
+    products,
     users,
     orders,
     reviews,

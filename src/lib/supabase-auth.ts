@@ -187,6 +187,8 @@ export async function supabaseCreateUser(input: {
     };
   }
 
+  invalidateSupabaseUsersCache();
+
   return {
     skipped: false,
     ok: true,
@@ -327,65 +329,101 @@ export async function supabasePasswordLogin(input: {
   }
 }
 
-export async function supabaseListUsers(): Promise<UserProfileDTO[]> {
+declare global {
+  // eslint-disable-next-line no-var
+  var _manomaySbUsersCache:
+    | { users: UserProfileDTO[]; expiresAt: number }
+    | undefined;
+  // eslint-disable-next-line no-var
+  var _manomaySbUsersInflight: Promise<UserProfileDTO[]> | undefined;
+}
+
+export function invalidateSupabaseUsersCache(): void {
+  global._manomaySbUsersCache = undefined;
+}
+
+export async function supabaseListUsers(forceFresh = false): Promise<UserProfileDTO[]> {
   const cfg = resolveSupabaseAuthConfig();
   if (!cfg) return [];
 
-  try {
-    const res = await fetch(
-      `${cfg.url}/auth/v1/admin/users?page=1&per_page=100`,
-      {
-        headers: {
-          apikey: cfg.serviceKey,
-          Authorization: `Bearer ${cfg.serviceKey}`,
-        },
-        cache: "no-store",
-        signal: AbortSignal.timeout(4000),
-      }
-    );
-    if (!res.ok) return [];
-    const data = (await res.json()) as {
-      users?: Array<{
-        id?: string;
-        email?: string;
-        created_at?: string;
-        banned_until?: string | null;
-        user_metadata?: Record<string, unknown>;
-      }>;
-    };
-    return (data.users ?? [])
-      .filter((u) => Boolean(u.id && u.email))
-      .map((u) => {
-        const meta = u.user_metadata || {};
-        const role =
-          meta.role === "vendor" || meta.role === "super-admin"
-            ? (meta.role as UserRole)
-            : "customer";
-        const bannedUntilMs = u.banned_until
-          ? new Date(u.banned_until).getTime()
-          : 0;
-        const isBanned =
-          Boolean(meta.isBanned) || (bannedUntilMs > Date.now());
-        return {
-          id: String(u.id),
-          name:
-            typeof meta.name === "string" && meta.name.trim()
-              ? meta.name.trim()
-              : String(u.email).split("@")[0],
-          email: String(u.email),
-          phone: typeof meta.phone === "string" ? meta.phone : "",
-          role,
-          savedAddress: "",
-          dietaryPreference: "all",
-          loyaltyPoints: role === "customer" ? 250 : 0,
-          isBanned,
-          shopId: typeof meta.shopId === "string" ? meta.shopId : undefined,
-          createdAt: u.created_at || new Date().toISOString(),
-        };
-      });
-  } catch {
-    return [];
+  if (
+    !forceFresh &&
+    global._manomaySbUsersCache &&
+    Date.now() < global._manomaySbUsersCache.expiresAt
+  ) {
+    return global._manomaySbUsersCache.users;
   }
+  if (!forceFresh && global._manomaySbUsersInflight) {
+    return global._manomaySbUsersInflight;
+  }
+
+  const req = (async (): Promise<UserProfileDTO[]> => {
+    try {
+      const res = await fetch(
+        `${cfg.url}/auth/v1/admin/users?page=1&per_page=100`,
+        {
+          headers: {
+            apikey: cfg.serviceKey,
+            Authorization: `Bearer ${cfg.serviceKey}`,
+          },
+          cache: "no-store",
+          signal: AbortSignal.timeout(4000),
+        }
+      );
+      if (!res.ok) return [];
+      const data = (await res.json()) as {
+        users?: Array<{
+          id?: string;
+          email?: string;
+          created_at?: string;
+          banned_until?: string | null;
+          user_metadata?: Record<string, unknown>;
+        }>;
+      };
+      const users = (data.users ?? [])
+        .filter((u) => Boolean(u.id && u.email))
+        .map((u) => {
+          const meta = u.user_metadata || {};
+          const role =
+            meta.role === "vendor" || meta.role === "super-admin"
+              ? (meta.role as UserRole)
+              : "customer";
+          const bannedUntilMs = u.banned_until
+            ? new Date(u.banned_until).getTime()
+            : 0;
+          const isBanned =
+            Boolean(meta.isBanned) || bannedUntilMs > Date.now();
+          return {
+            id: String(u.id),
+            name:
+              typeof meta.name === "string" && meta.name.trim()
+                ? meta.name.trim()
+                : String(u.email).split("@")[0],
+            email: String(u.email),
+            phone: typeof meta.phone === "string" ? meta.phone : "",
+            role,
+            savedAddress: "",
+            dietaryPreference: "all" as const,
+            loyaltyPoints: role === "customer" ? 250 : 0,
+            isBanned,
+            shopId: typeof meta.shopId === "string" ? meta.shopId : undefined,
+            createdAt: u.created_at || new Date().toISOString(),
+          };
+        });
+      global._manomaySbUsersCache = {
+        users,
+        expiresAt: Date.now() + 20_000,
+      };
+      return users;
+    } catch {
+      return [];
+    } finally {
+      global._manomaySbUsersInflight = undefined;
+    }
+  })();
+
+  global._manomaySbUsersInflight = req;
+  return req;
 }
 
 export async function supabaseSetUserBanned(
@@ -413,6 +451,7 @@ export async function supabaseSetUserBanned(
         signal: AbortSignal.timeout(4000),
       }
     );
+    if (res.ok) invalidateSupabaseUsersCache();
     return res.ok;
   } catch {
     return false;

@@ -119,7 +119,8 @@ export function OrderNotificationProvider({
     pathname === "/" ||
     pathname === "/login" ||
     pathname.startsWith("/login/") ||
-    pathname.startsWith("/signup/");
+    pathname.startsWith("/signup/") ||
+    pathname.startsWith("/admin");
 
   const portalMatch = pathname.match(/^\/portal\/([^/]+)/);
   const activeVendorShopId =

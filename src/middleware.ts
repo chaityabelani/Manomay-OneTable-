@@ -25,11 +25,11 @@ const PUBLIC_PATHS = [
 
 const ROLE_RULES: Array<{ prefix: string; allowedRoles: string[] }> = [
   { prefix: "/dashboard", allowedRoles: ["customer"] },
-  { prefix: "/menu", allowedRoles: ["customer", "super-admin"] },
-  { prefix: "/shop", allowedRoles: ["customer", "super-admin"] },
-  { prefix: "/cart", allowedRoles: ["customer", "super-admin"] },
-  { prefix: "/checkout", allowedRoles: ["customer", "super-admin"] },
-  { prefix: "/confirmation", allowedRoles: ["customer", "super-admin"] },
+  { prefix: "/menu", allowedRoles: ["customer"] },
+  { prefix: "/shop", allowedRoles: ["customer"] },
+  { prefix: "/cart", allowedRoles: ["customer"] },
+  { prefix: "/checkout", allowedRoles: ["customer"] },
+  { prefix: "/confirmation", allowedRoles: ["customer"] },
   { prefix: "/vendor", allowedRoles: ["vendor"] },
   { prefix: "/portal", allowedRoles: ["vendor"] },
   { prefix: "/admin", allowedRoles: ["super-admin"] },

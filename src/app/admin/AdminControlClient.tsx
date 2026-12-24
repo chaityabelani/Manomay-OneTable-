@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
   Ban,
+  BarChart3,
   CheckCircle2,
   Database,
   Download,
@@ -23,6 +24,7 @@ import type {
   OrderDTO,
   PayoutRequestDTO,
   PlatformSettingsDTO,
+  ProductDTO,
   ReviewDTO,
   ShopDTO,
   UserProfileDTO,
@@ -32,6 +34,7 @@ import type {
 interface AdminControlClientProps {
   initialPark: FoodParkDTO;
   initialShops: ShopDTO[];
+  initialProducts?: ProductDTO[];
   initialUsers?: UserProfileDTO[];
   initialOrders: OrderDTO[];
   initialReviews?: ReviewDTO[];
@@ -43,6 +46,7 @@ interface AdminControlClientProps {
 
 type AdminTab =
   | "health"
+  | "analytics"
   | "verification"
   | "users"
   | "transactions"
@@ -52,6 +56,7 @@ type AdminTab =
 export function AdminControlClient({
   initialPark,
   initialShops,
+  initialProducts = [],
   initialUsers = [],
   initialOrders,
   initialReviews = [],
@@ -62,6 +67,7 @@ export function AdminControlClient({
 }: AdminControlClientProps) {
   const [tab, setTab] = useState<AdminTab>("health");
   const [shops, setShops] = useState<ShopDTO[]>(initialShops);
+  const [products, setProducts] = useState<ProductDTO[]>(initialProducts);
   const [users, setUsers] = useState<UserProfileDTO[]>(initialUsers);
   const [orders, setOrders] = useState<OrderDTO[]>(initialOrders);
   const [reviews, setReviews] = useState<ReviewDTO[]>(initialReviews);
@@ -101,6 +107,7 @@ export function AdminControlClient({
         return;
       }
       setShops(d.shops ?? initialShops);
+      setProducts(d.products ?? initialProducts);
       setUsers(d.users ?? []);
       setOrders(d.orders ?? initialOrders);
       setReviews(d.reviews ?? []);
@@ -133,7 +140,13 @@ export function AdminControlClient({
         return;
       }
       setNotice(`Vendor ${shopId} updated to ${status}.`);
-      await loadAdmin();
+      setShops((prev) =>
+        prev.map((s) =>
+          s.id === shopId
+            ? { ...s, verificationStatus: status, isOpen: status === "verified" }
+            : s
+        )
+      );
     } finally {
       setBusyAction(false);
     }
@@ -154,7 +167,9 @@ export function AdminControlClient({
         return;
       }
       setNotice(`User ${userId} ${isBanned ? "banned" : "restored"}.`);
-      await loadAdmin();
+      setUsers((prev) =>
+        prev.map((u) => (u.id === userId ? { ...u, isBanned } : u))
+      );
     } finally {
       setBusyAction(false);
     }
@@ -175,7 +190,13 @@ export function AdminControlClient({
         return;
       }
       setNotice(`Review ${reviewId} marked ${decision}.`);
-      await loadAdmin();
+      setReviews((prev) =>
+        prev.map((r) =>
+          r.id === reviewId
+            ? { ...r, isHidden: decision === "hide", isFlagged: false }
+            : r
+        )
+      );
     } finally {
       setBusyAction(false);
     }
@@ -201,8 +222,10 @@ export function AdminControlClient({
         setErrorNotice(d.error || "Failed to save system settings.");
         return;
       }
+      if (d.settings) {
+        setSettings(d.settings);
+      }
       setNotice("Platform settings updated & logged.");
-      await loadAdmin();
     } finally {
       setBusyAction(false);
     }
@@ -269,6 +292,108 @@ export function AdminControlClient({
     .reduce((sum, o) => sum + o.platformFee, 0);
   const flaggedCount = reviews.filter((r) => r.isFlagged && !r.isHidden).length;
 
+  const analytics = useMemo(() => {
+    const validOrders = orders.filter((o) => o.status !== "cancelled");
+    const avgOrderValue =
+      validOrders.length > 0 ? Math.round(grossGmv / validOrders.length) : 0;
+    const deliveredCount = orders.filter((o) => o.status === "delivered").length;
+    const completionRate =
+      validOrders.length > 0
+        ? Math.round((deliveredCount / validOrders.length) * 100)
+        : 0;
+    const paidRevenue = validOrders
+      .filter((o) => o.paymentStatus === "paid")
+      .reduce((sum, o) => sum + o.totalAmount, 0);
+
+    const statusCounts: Record<OrderDTO["status"], number> = {
+      placed: 0,
+      preparing: 0,
+      ready: 0,
+      delivered: 0,
+      cancelled: 0,
+    };
+    const stallBuckets = new Map<
+      string,
+      { shopId: string; shopName: string; orders: number; gmv: number; fees: number }
+    >();
+    const dishBuckets = new Map<
+      string,
+      { name: string; qty: number; revenue: number; isVeg: boolean }
+    >();
+
+    for (const s of shops) {
+      stallBuckets.set(s.id, {
+        shopId: s.id,
+        shopName: s.name,
+        orders: 0,
+        gmv: 0,
+        fees: 0,
+      });
+    }
+
+    let vegItemCount = 0;
+    let nonVegItemCount = 0;
+
+    for (const o of orders) {
+      statusCounts[o.status] = (statusCounts[o.status] ?? 0) + 1;
+      if (o.status === "cancelled") continue;
+
+      const sb = stallBuckets.get(o.shopId) ?? {
+        shopId: o.shopId,
+        shopName: o.shopName,
+        orders: 0,
+        gmv: 0,
+        fees: 0,
+      };
+      sb.orders += 1;
+      sb.gmv += o.totalAmount;
+      sb.fees += o.platformFee;
+      stallBuckets.set(o.shopId, sb);
+
+      for (const item of o.items) {
+        if (item.isVeg) vegItemCount += item.quantity;
+        else nonVegItemCount += item.quantity;
+
+        const db = dishBuckets.get(item.productId) ?? {
+          name: item.name,
+          qty: 0,
+          revenue: 0,
+          isVeg: item.isVeg,
+        };
+        db.qty += item.quantity;
+        db.revenue += item.price * item.quantity;
+        dishBuckets.set(item.productId, db);
+      }
+    }
+
+    const stallPerformance = Array.from(stallBuckets.values()).sort(
+      (a, b) => b.gmv - a.gmv
+    );
+    const maxStallGmv = Math.max(1, ...stallPerformance.map((s) => s.gmv));
+    const topDishes = Array.from(dishBuckets.values())
+      .sort((a, b) => b.qty - a.qty)
+      .slice(0, 6);
+    const customerCount = users.filter((u) => u.role === "customer").length;
+    const vendorUserCount = users.filter((u) => u.role === "vendor").length;
+    const totalPayoutsRequested = payouts.reduce((sum, p) => sum + p.amount, 0);
+
+    return {
+      validOrdersCount: validOrders.length,
+      avgOrderValue,
+      completionRate,
+      paidRevenue,
+      statusCounts,
+      stallPerformance,
+      maxStallGmv,
+      topDishes,
+      vegItemCount,
+      nonVegItemCount,
+      customerCount,
+      vendorUserCount,
+      totalPayoutsRequested,
+    };
+  }, [orders, shops, users, payouts, grossGmv]);
+
   return (
     <div className="mx-auto max-w-7xl px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
       {/* Dense Command Sidebar */}
@@ -287,6 +412,7 @@ export function AdminControlClient({
           <nav className="space-y-1.5">
             {[
               { id: "health", label: "Platform Health", icon: Activity },
+              { id: "analytics", label: "Analytics & Insights", icon: BarChart3 },
               { id: "verification", label: `Vendor Verification (${shops.length})`, icon: Store },
               { id: "users", label: `User Directory (${users.length})`, icon: Users },
               { id: "transactions", label: `Transactions (${orders.length})`, icon: Download },
@@ -437,6 +563,151 @@ export function AdminControlClient({
                 )}
               </div>
             </section>
+          </div>
+        )}
+
+        {/* 1B. PLATFORM ANALYTICS */}
+        {tab === "analytics" && (
+          <div className="space-y-6">
+            <section className="grid grid-cols-2 sm:grid-cols-4 gap-3 mono-num">
+              <div className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-4">
+                <div className="text-[10px] text-[#6B645C]">AVG ORDER VALUE</div>
+                <div className="text-2xl font-bold mt-1">₹{analytics.avgOrderValue}</div>
+              </div>
+              <div className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-4">
+                <div className="text-[10px] text-[#6B645C]">COMPLETION RATE</div>
+                <div className="text-2xl font-bold text-[#2D5A43] mt-1">
+                  {analytics.completionRate}%
+                </div>
+              </div>
+              <div className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-4">
+                <div className="text-[10px] text-[#6B645C]">LIVE MENU DISHES</div>
+                <div className="text-2xl font-bold mt-1">{products.length}</div>
+              </div>
+              <div className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-4">
+                <div className="text-[10px] text-[#6B645C]">ACCOUNTS (C / V)</div>
+                <div className="text-2xl font-bold text-[#C84B31] mt-1">
+                  {analytics.customerCount} / {analytics.vendorUserCount}
+                </div>
+              </div>
+            </section>
+
+            {/* Revenue & Orders by Stall */}
+            <section className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-serif text-2xl font-bold">
+                    Stall Revenue Breakdown
+                  </h2>
+                  <p className="text-xs text-[#6B645C]">
+                    Paid volume: ₹{analytics.paidRevenue} · Payouts queued: ₹
+                    {analytics.totalPayoutsRequested}
+                  </p>
+                </div>
+                <span className="mono-num text-xs font-semibold text-[#2D5A43]">
+                  {analytics.validOrdersCount} VALID ORDERS
+                </span>
+              </div>
+
+              {analytics.stallPerformance.length === 0 ? (
+                <p className="text-xs text-[#6B645C]">
+                  No stall revenue metrics yet. Metrics update automatically as vendors join and orders come in.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {analytics.stallPerformance.map((st) => {
+                    const widthPct = Math.round((st.gmv / analytics.maxStallGmv) * 100);
+                    return (
+                      <div key={st.shopId} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold">{st.shopName}</span>
+                          <span className="mono-num text-[#6B645C]">
+                            {st.orders} orders ·{" "}
+                            <strong className="text-[#1E1B18]">₹{st.gmv}</strong> (fee ₹
+                            {st.fees})
+                          </span>
+                        </div>
+                        <div className="h-2.5 w-full rounded-[4px] bg-[#FAF8F4] border border-[#EAE4DA] overflow-hidden">
+                          <div
+                            style={{ width: `${Math.max(widthPct, st.gmv > 0 ? 4 : 0)}%` }}
+                            className="h-full bg-[#C84B31] transition-all"
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* Funnel & Top Dishes */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <section className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-5 space-y-3">
+                <h3 className="font-serif text-xl font-bold">Order Fulfillment Funnel</h3>
+                {(["placed", "preparing", "ready", "delivered", "cancelled"] as const).map(
+                  (stage) => {
+                    const count = analytics.statusCounts[stage];
+                    const pct =
+                      orders.length > 0 ? Math.round((count / orders.length) * 100) : 0;
+                    return (
+                      <div key={stage} className="space-y-1 text-xs">
+                        <div className="flex justify-between mono-num">
+                          <span className="uppercase font-semibold">{stage}</span>
+                          <span>
+                            {count} ({pct}%)
+                          </span>
+                        </div>
+                        <div className="h-2 w-full rounded-[4px] bg-[#FAF8F4] border border-[#EAE4DA] overflow-hidden">
+                          <div
+                            style={{ width: `${pct}%` }}
+                            className={`h-full ${
+                              stage === "cancelled"
+                                ? "bg-[#C84B31]"
+                                : stage === "delivered" || stage === "ready"
+                                  ? "bg-[#2D5A43]"
+                                  : "bg-[#C98A1C]"
+                            }`}
+                          />
+                        </div>
+                      </div>
+                    );
+                  }
+                )}
+              </section>
+
+              <section className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-serif text-xl font-bold">Top Ordered Plates</h3>
+                  <span className="mono-num text-[11px] text-[#6B645C]">
+                    VEG {analytics.vegItemCount} · NON-VEG {analytics.nonVegItemCount}
+                  </span>
+                </div>
+                {analytics.topDishes.length === 0 ? (
+                  <p className="text-xs text-[#6B645C]">
+                    No dish sales recorded yet.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {analytics.topDishes.map((dish, idx) => (
+                      <div
+                        key={dish.name}
+                        className="flex items-center justify-between rounded-[4px] border border-[#EAE4DA] bg-[#FAF8F4] px-3 py-2 text-xs"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="mono-num font-bold text-[#C84B31]">
+                            #{idx + 1}
+                          </span>
+                          <span className="font-semibold">{dish.name}</span>
+                        </div>
+                        <span className="mono-num">
+                          {dish.qty} sold · <strong>₹{dish.revenue}</strong>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
           </div>
         )}
 

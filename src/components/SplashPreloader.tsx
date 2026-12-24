@@ -1,15 +1,20 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { ManomayLoadingScreen } from "@/components/ManomayLoadingScreen";
 
 const SPLASH_KEY = "manomay-splash-shown-v1";
 
 export function SplashPreloader() {
+  const pathname = usePathname();
   const [visible, setVisible] = useState(false);
   const [fadingOut, setFadingOut] = useState(false);
 
   useEffect(() => {
+    if (pathname.startsWith("/admin") || pathname.startsWith("/login/admin")) {
+      return;
+    }
     try {
       if (window.sessionStorage.getItem(SPLASH_KEY)) {
         return;
@@ -27,7 +32,7 @@ export function SplashPreloader() {
       clearTimeout(fadeTimer);
       clearTimeout(hideTimer);
     };
-  }, []);
+  }, [pathname]);
 
   if (!visible) return null;
 
