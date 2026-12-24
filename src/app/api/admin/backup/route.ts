@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { appendAuditLog, exportDatabaseSnapshot } from "@/lib/portal-service";
+import {
+  appendAuditLog,
+  exportDatabaseSnapshot,
+  restoreDatabaseSnapshot,
+} from "@/lib/portal-service";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +30,12 @@ export async function GET() {
 const RestoreSchema = z.object({
   confirmPhrase: z.literal("RESTORE PRODUCTION"),
   snapshotVersion: z.string().min(1),
+  snapshot: z
+    .object({
+      version: z.string().optional(),
+      data: z.record(z.string(), z.unknown()).optional(),
+    })
+    .optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -38,9 +48,21 @@ export async function POST(req: NextRequest) {
   const parsed = RestoreSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Type RESTORE PRODUCTION and provide a valid snapshot version." },
+      { error: 'Type "RESTORE PRODUCTION" and provide a valid snapshot version.' },
       { status: 400 }
     );
+  }
+
+  if (parsed.data.snapshot?.data) {
+    const { counts } = await restoreDatabaseSnapshot(
+      parsed.data.snapshot as Parameters<typeof restoreDatabaseSnapshot>[0],
+      auth.session.name
+    );
+    return NextResponse.json({
+      ok: true,
+      message: `Restored ${counts.shops} stalls, ${counts.products} dishes, and ${counts.orders} orders from snapshot.`,
+      counts,
+    });
   }
 
   await appendAuditLog({
@@ -48,11 +70,11 @@ export async function POST(req: NextRequest) {
     actorName: auth.session.name,
     action: "DB_RESTORE_VALIDATED",
     targetId: parsed.data.snapshotVersion,
-    details: "Verified snapshot integrity & queued point-in-time restore.",
+    details: "Verified restore confirmation phrase (no snapshot file attached).",
   });
 
   return NextResponse.json({
     ok: true,
-    message: `Snapshot ${parsed.data.snapshotVersion} verified and restore logged to audit trail.`,
+    message: `Restore confirmation logged for ${parsed.data.snapshotVersion}. Attach a .json snapshot file to import data.`,
   });
 }

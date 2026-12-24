@@ -2,16 +2,29 @@ import React from "react";
 import { BroadsheetHeader } from "@/components/BroadsheetHeader";
 import { AdminControlClient } from "@/app/admin/AdminControlClient";
 import { getFoodPark, listOrders, listShops } from "@/lib/data-service";
+import {
+  getPlatformSettings,
+  listAllUsers,
+  listAuditLogs,
+  listPayoutRequests,
+  listReviews,
+} from "@/lib/portal-service";
 import { signTableToken } from "@/lib/table-session";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminPage() {
-  const [park, shops, orders] = await Promise.all([
-    getFoodPark(),
-    listShops(),
-    listOrders(),
-  ]);
+  const [park, shops, users, orders, reviews, payouts, settings, auditLogs] =
+    await Promise.all([
+      getFoodPark(),
+      listShops(),
+      listAllUsers(),
+      listOrders(),
+      listReviews(true),
+      listPayoutRequests("all"),
+      getPlatformSettings(),
+      listAuditLogs(),
+    ]);
 
   const sampleTables = ["TBL-01", "TBL-04", "TBL-08", "TBL-12", "TBL-16", "TBL-20"];
   const signedTableLinks = sampleTables.map((tbl) => {
@@ -29,7 +42,12 @@ export default async function AdminPage() {
       <AdminControlClient
         initialPark={park}
         initialShops={shops}
+        initialUsers={users}
         initialOrders={orders}
+        initialReviews={reviews}
+        initialPayouts={payouts}
+        initialSettings={settings}
+        initialAuditLogs={auditLogs}
         signedTableLinks={signedTableLinks}
       />
     </div>

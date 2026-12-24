@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import {
   Activity,
@@ -9,10 +9,12 @@ import {
   Database,
   Download,
   QrCode,
+  RefreshCw,
   Settings,
   ShieldAlert,
   ShieldCheck,
   Store,
+  Upload,
   Users,
 } from "lucide-react";
 import type {
@@ -30,7 +32,12 @@ import type {
 interface AdminControlClientProps {
   initialPark: FoodParkDTO;
   initialShops: ShopDTO[];
+  initialUsers?: UserProfileDTO[];
   initialOrders: OrderDTO[];
+  initialReviews?: ReviewDTO[];
+  initialPayouts?: PayoutRequestDTO[];
+  initialSettings?: PlatformSettingsDTO;
+  initialAuditLogs?: AuditLogDTO[];
   signedTableLinks: Array<{ table: string; sig: string; href: string }>;
 }
 
@@ -45,31 +52,54 @@ type AdminTab =
 export function AdminControlClient({
   initialPark,
   initialShops,
+  initialUsers = [],
   initialOrders,
+  initialReviews = [],
+  initialPayouts = [],
+  initialSettings,
+  initialAuditLogs = [],
   signedTableLinks,
 }: AdminControlClientProps) {
   const [tab, setTab] = useState<AdminTab>("health");
   const [shops, setShops] = useState<ShopDTO[]>(initialShops);
-  const [users, setUsers] = useState<UserProfileDTO[]>([]);
+  const [users, setUsers] = useState<UserProfileDTO[]>(initialUsers);
   const [orders, setOrders] = useState<OrderDTO[]>(initialOrders);
-  const [reviews, setReviews] = useState<ReviewDTO[]>([]);
-  const [payouts, setPayouts] = useState<PayoutRequestDTO[]>([]);
-  const [auditLogs, setAuditLogs] = useState<AuditLogDTO[]>([]);
-  const [settings, setSettings] = useState<PlatformSettingsDTO>({
-    platformFeePct: initialPark.platformFeePct,
-    loyaltyPointsPer100Inr: 10,
-    maintenanceMode: false,
-  });
+  const [reviews, setReviews] = useState<ReviewDTO[]>(initialReviews);
+  const [payouts, setPayouts] = useState<PayoutRequestDTO[]>(initialPayouts);
+  const [auditLogs, setAuditLogs] = useState<AuditLogDTO[]>(initialAuditLogs);
+  const [settings, setSettings] = useState<PlatformSettingsDTO>(
+    initialSettings ?? {
+      platformFeePct: initialPark.platformFeePct,
+      loyaltyPointsPer100Inr: 10,
+      maintenanceMode: false,
+    }
+  );
 
-  const [feeInput, setFeeInput] = useState(String(initialPark.platformFeePct));
-  const [loyaltyInput, setLoyaltyInput] = useState("10");
+  const [feeInput, setFeeInput] = useState(
+    String(initialSettings?.platformFeePct ?? initialPark.platformFeePct)
+  );
+  const [loyaltyInput, setLoyaltyInput] = useState(
+    String(initialSettings?.loyaltyPointsPer100Inr ?? 10)
+  );
   const [restorePhrase, setRestorePhrase] = useState("");
+  const [restoreFileName, setRestoreFileName] = useState<string | null>(null);
+  const [restorePayload, setRestorePayload] = useState<Record<string, unknown> | null>(
+    null
+  );
+  const [refreshing, setRefreshing] = useState(false);
+  const [busyAction, setBusyAction] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [errorNotice, setErrorNotice] = useState<string | null>(null);
 
   const loadAdmin = async () => {
-    const res = await fetch("/api/admin");
-    if (res.ok) {
-      const d = await res.json();
+    setRefreshing(true);
+    try {
+      const res = await fetch("/api/admin", { cache: "no-store" });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorNotice(d.error || "Failed to refresh Admin data.");
+        return;
+      }
       setShops(d.shops ?? initialShops);
       setUsers(d.users ?? []);
       setOrders(d.orders ?? initialOrders);
@@ -81,86 +111,154 @@ export function AdminControlClient({
         setFeeInput(String(d.settings.platformFeePct));
         setLoyaltyInput(String(d.settings.loyaltyPointsPer100Inr));
       }
+    } catch {
+      setErrorNotice("Network error while refreshing Admin Center.");
+    } finally {
+      setRefreshing(false);
     }
   };
 
-  useEffect(() => {
-    loadAdmin();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const verifyVendor = async (shopId: string, status: VerificationStatus) => {
-    const res = await fetch("/api/admin", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "verify_vendor", shopId, status }),
-    });
-    if (res.ok) {
+    setErrorNotice(null);
+    setBusyAction(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "verify_vendor", shopId, status }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorNotice(d.error || "Failed to update vendor verification status.");
+        return;
+      }
       setNotice(`Vendor ${shopId} updated to ${status}.`);
-      loadAdmin();
+      await loadAdmin();
+    } finally {
+      setBusyAction(false);
     }
   };
 
   const toggleBan = async (userId: string, isBanned: boolean) => {
-    const res = await fetch("/api/admin", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "toggle_ban", userId, isBanned }),
-    });
-    if (res.ok) {
+    setErrorNotice(null);
+    setBusyAction(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "toggle_ban", userId, isBanned }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorNotice(d.error || "Failed to update user ban status.");
+        return;
+      }
       setNotice(`User ${userId} ${isBanned ? "banned" : "restored"}.`);
-      loadAdmin();
+      await loadAdmin();
+    } finally {
+      setBusyAction(false);
     }
   };
 
   const moderateReview = async (reviewId: string, decision: "approve" | "hide") => {
-    const res = await fetch("/api/admin", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "moderate_review", reviewId, decision }),
-    });
-    if (res.ok) {
+    setErrorNotice(null);
+    setBusyAction(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "moderate_review", reviewId, decision }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorNotice(d.error || "Failed to update review moderation.");
+        return;
+      }
       setNotice(`Review ${reviewId} marked ${decision}.`);
-      loadAdmin();
+      await loadAdmin();
+    } finally {
+      setBusyAction(false);
     }
   };
 
   const saveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch("/api/admin", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "update_settings",
-        platformFeePct: Number(feeInput),
-        loyaltyPointsPer100Inr: Number(loyaltyInput),
-        maintenanceMode: settings.maintenanceMode,
-      }),
-    });
-    if (res.ok) {
+    setErrorNotice(null);
+    setBusyAction(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_settings",
+          platformFeePct: Number(feeInput),
+          loyaltyPointsPer100Inr: Number(loyaltyInput),
+          maintenanceMode: settings.maintenanceMode,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorNotice(d.error || "Failed to save system settings.");
+        return;
+      }
       setNotice("Platform settings updated & logged.");
-      loadAdmin();
+      await loadAdmin();
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleSnapshotFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) {
+      setRestoreFileName(null);
+      setRestorePayload(null);
+      return;
+    }
+    try {
+      const parsed = JSON.parse(await file.text()) as Record<string, unknown>;
+      setRestoreFileName(file.name);
+      setRestorePayload(parsed);
+      setErrorNotice(null);
+    } catch {
+      setErrorNotice("Selected file is not valid JSON.");
+      setRestoreFileName(null);
+      setRestorePayload(null);
     }
   };
 
   const handleRestore = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch("/api/admin/backup", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        confirmPhrase: restorePhrase.trim(),
-        snapshotVersion: "manomay-backup-v1",
-      }),
-    });
-    const d = await res.json();
-    if (!res.ok) {
-      setNotice(d.error || "Restore validation failed.");
-      return;
+    setErrorNotice(null);
+    setBusyAction(true);
+    try {
+      const res = await fetch("/api/admin/backup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          confirmPhrase: restorePhrase.trim(),
+          snapshotVersion:
+            typeof restorePayload?.version === "string"
+              ? restorePayload.version
+              : "manomay-backup-v1",
+          snapshot: restorePayload ?? undefined,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorNotice(d.error || "Restore validation failed.");
+        return;
+      }
+      setRestorePhrase("");
+      setRestoreFileName(null);
+      setRestorePayload(null);
+      setNotice(d.message);
+      await loadAdmin();
+    } finally {
+      setBusyAction(false);
     }
-    setRestorePhrase("");
-    setNotice(d.message);
-    loadAdmin();
   };
 
   const grossGmv = orders
@@ -215,7 +313,16 @@ export function AdminControlClient({
             })}
           </nav>
 
-          <div className="pt-3 border-t border-[#EAE4DA]">
+          <div className="pt-3 border-t border-[#EAE4DA] space-y-2">
+            <button
+              type="button"
+              onClick={loadAdmin}
+              disabled={refreshing}
+              className="w-full inline-flex items-center justify-center gap-1.5 rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] py-2 text-xs font-semibold text-[#1E1B18] hover:bg-[#EAE4DA]/50 disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+              <span>{refreshing ? "Refreshing…" : "Refresh Live Data"}</span>
+            </button>
             <a
               href="/api/vendor/export?shopId=all"
               className="stamp-btn w-full inline-flex items-center justify-center gap-1.5 bg-[#1E1B18] text-[#FAF8F4] py-2 text-xs font-semibold"
@@ -260,6 +367,11 @@ export function AdminControlClient({
             {notice}
           </div>
         )}
+        {errorNotice && (
+          <div className="rounded-[4px] border border-[#C84B31] bg-[#FFFFFF] px-4 py-2.5 text-xs font-semibold text-[#C84B31]">
+            {errorNotice}
+          </div>
+        )}
 
         {/* 1. PLATFORM HEALTH & SIGNED TABLE QR LINKS */}
         {tab === "health" && (
@@ -301,22 +413,28 @@ export function AdminControlClient({
                 Immutable Governance Audit Log
               </h2>
               <div className="space-y-2">
-                {auditLogs.map((log) => (
-                  <div
-                    key={log.id}
-                    className="rounded-[4px] border border-[#EAE4DA] bg-[#FAF8F4] p-3 text-xs flex flex-wrap justify-between gap-2"
-                  >
-                    <div>
-                      <span className="mono-num font-bold text-[#C84B31] mr-2">
-                        {log.action}
+                {auditLogs.length === 0 ? (
+                  <p className="text-xs text-[#6B645C]">
+                    No governance actions logged yet.
+                  </p>
+                ) : (
+                  auditLogs.map((log) => (
+                    <div
+                      key={log.id}
+                      className="rounded-[4px] border border-[#EAE4DA] bg-[#FAF8F4] p-3 text-xs flex flex-wrap justify-between gap-2"
+                    >
+                      <div>
+                        <span className="mono-num font-bold text-[#C84B31] mr-2">
+                          {log.action}
+                        </span>
+                        <span className="font-medium">{log.details}</span>
+                      </div>
+                      <span className="mono-num text-[11px] text-[#6B645C]">
+                        {log.actorName} ({log.actorRole})
                       </span>
-                      <span className="font-medium">{log.details}</span>
                     </div>
-                    <span className="mono-num text-[11px] text-[#6B645C]">
-                      {log.actorName} ({log.actorRole})
-                    </span>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             </section>
           </div>
@@ -328,99 +446,113 @@ export function AdminControlClient({
             <h2 className="font-serif text-2xl font-bold">
               Vendor KYC & Verification
             </h2>
-            <div className="space-y-3">
-              {shops.map((shop) => (
-                <div
-                  key={shop.id}
-                  className="rounded-[4px] border border-[#EAE4DA] bg-[#FAF8F4] p-4 flex flex-wrap items-center justify-between gap-3"
-                >
-                  <div>
-                    <div className="mono-num text-[11px] font-semibold text-[#C84B31]">
-                      {shop.stallNumber} · COMM {shop.commissionPct}%
+            {shops.length === 0 ? (
+              <p className="text-xs text-[#6B645C]">
+                No vendor stalls have registered yet.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {shops.map((shop) => (
+                  <div
+                    key={shop.id}
+                    className="rounded-[4px] border border-[#EAE4DA] bg-[#FAF8F4] p-4 flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div>
+                      <div className="mono-num text-[11px] font-semibold text-[#C84B31]">
+                        {shop.stallNumber} · COMM {shop.commissionPct}%
+                      </div>
+                      <div className="font-serif text-lg font-bold">{shop.name}</div>
+                      <div className="text-xs text-[#6B645C]">
+                        Status:{" "}
+                        <strong className="mono-num uppercase text-[#1E1B18]">
+                          {shop.verificationStatus || "verified"}
+                        </strong>
+                      </div>
                     </div>
-                    <div className="font-serif text-lg font-bold">{shop.name}</div>
-                    <div className="text-xs text-[#6B645C]">
-                      Status:{" "}
-                      <strong className="mono-num uppercase text-[#1E1B18]">
-                        {shop.verificationStatus || "verified"}
-                      </strong>
+                    <div className="flex flex-wrap gap-2">
+                      {(["verified", "pending_review", "suspended"] as VerificationStatus[]).map(
+                        (st) => (
+                          <button
+                            key={st}
+                            type="button"
+                            disabled={busyAction}
+                            onClick={() => verifyVendor(shop.id, st)}
+                            className={`mono-num px-3 py-1.5 rounded-[4px] border text-xs font-semibold uppercase disabled:opacity-60 ${
+                              shop.verificationStatus === st
+                                ? "border-[#1E1B18] bg-[#1E1B18] text-[#FAF8F4]"
+                                : "border-[#EAE4DA] bg-[#FFFFFF]"
+                            }`}
+                          >
+                            {st.replace("_", " ")}
+                          </button>
+                        )
+                      )}
                     </div>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    {(["verified", "pending_review", "suspended"] as VerificationStatus[]).map(
-                      (st) => (
-                        <button
-                          key={st}
-                          type="button"
-                          onClick={() => verifyVendor(shop.id, st)}
-                          className={`mono-num px-3 py-1.5 rounded-[4px] border text-xs font-semibold uppercase ${
-                            shop.verificationStatus === st
-                              ? "border-[#1E1B18] bg-[#1E1B18] text-[#FAF8F4]"
-                              : "border-[#EAE4DA] bg-[#FFFFFF]"
-                          }`}
-                        >
-                          {st.replace("_", " ")}
-                        </button>
-                      )
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </section>
         )}
 
         {/* 3. GLOBAL USER DIRECTORY */}
         {tab === "users" && (
           <section className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-[#1E1B18] bg-[#FAF8F4] mono-num text-[10px] uppercase text-[#6B645C]">
-                  <th className="p-3">User</th>
-                  <th className="p-3">Role</th>
-                  <th className="p-3">Loyalty Pts</th>
-                  <th className="p-3">Status</th>
-                  <th className="p-3 text-right">Governance</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#EAE4DA]">
-                {users.map((u) => (
-                  <tr key={u.id}>
-                    <td className="p-3">
-                      <div className="font-semibold">{u.name}</div>
-                      <div className="text-[#6B645C] mono-num text-[11px]">
-                        {u.email}
-                      </div>
-                    </td>
-                    <td className="p-3 mono-num uppercase">{u.role}</td>
-                    <td className="p-3 mono-num">{u.loyaltyPoints}</td>
-                    <td className="p-3 mono-num">
-                      {u.isBanned ? (
-                        <span className="text-[#C84B31] font-bold">BANNED</span>
-                      ) : (
-                        <span className="text-[#2D5A43] font-bold">ACTIVE</span>
-                      )}
-                    </td>
-                    <td className="p-3 text-right">
-                      {u.role !== "super-admin" && (
-                        <button
-                          type="button"
-                          onClick={() => toggleBan(u.id, !u.isBanned)}
-                          className={`mono-num inline-flex items-center gap-1 rounded-[4px] border px-3 py-1 text-xs font-semibold ${
-                            u.isBanned
-                              ? "border-[#2D5A43] text-[#2D5A43]"
-                              : "border-[#C84B31] text-[#C84B31]"
-                          }`}
-                        >
-                          <Ban className="h-3 w-3" />
-                          <span>{u.isBanned ? "Restore" : "Ban User"}</span>
-                        </button>
-                      )}
-                    </td>
+            {users.length === 0 ? (
+              <div className="p-6 text-xs text-[#6B645C]">
+                No registered consumer or vendor accounts found yet.
+              </div>
+            ) : (
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[#1E1B18] bg-[#FAF8F4] mono-num text-[10px] uppercase text-[#6B645C]">
+                    <th className="p-3">User</th>
+                    <th className="p-3">Role</th>
+                    <th className="p-3">Loyalty Pts</th>
+                    <th className="p-3">Status</th>
+                    <th className="p-3 text-right">Governance</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-[#EAE4DA]">
+                  {users.map((u) => (
+                    <tr key={u.id}>
+                      <td className="p-3">
+                        <div className="font-semibold">{u.name}</div>
+                        <div className="text-[#6B645C] mono-num text-[11px]">
+                          {u.email}
+                        </div>
+                      </td>
+                      <td className="p-3 mono-num uppercase">{u.role}</td>
+                      <td className="p-3 mono-num">{u.loyaltyPoints}</td>
+                      <td className="p-3 mono-num">
+                        {u.isBanned ? (
+                          <span className="text-[#C84B31] font-bold">BANNED</span>
+                        ) : (
+                          <span className="text-[#2D5A43] font-bold">ACTIVE</span>
+                        )}
+                      </td>
+                      <td className="p-3 text-right">
+                        {u.role !== "super-admin" && (
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={() => toggleBan(u.id, !u.isBanned)}
+                            className={`mono-num inline-flex items-center gap-1 rounded-[4px] border px-3 py-1 text-xs font-semibold disabled:opacity-60 ${
+                              u.isBanned
+                                ? "border-[#2D5A43] text-[#2D5A43]"
+                                : "border-[#C84B31] text-[#C84B31]"
+                            }`}
+                          >
+                            <Ban className="h-3 w-3" />
+                            <span>{u.isBanned ? "Restore" : "Ban User"}</span>
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </section>
         )}
 
@@ -428,32 +560,38 @@ export function AdminControlClient({
         {tab === "transactions" && (
           <section className="space-y-5">
             <div className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-[#1E1B18] bg-[#FAF8F4] mono-num text-[10px] uppercase text-[#6B645C]">
-                    <th className="p-3">Receipt / KOT</th>
-                    <th className="p-3">Stall</th>
-                    <th className="p-3">Subtotal</th>
-                    <th className="p-3">Platform Fee</th>
-                    <th className="p-3">Payment</th>
-                    <th className="p-3">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#EAE4DA] mono-num">
-                  {orders.map((o) => (
-                    <tr key={o.id}>
-                      <td className="p-3 font-semibold">
-                        {o.receiptCode} · {o.kotCode}
-                      </td>
-                      <td className="p-3 font-sans">{o.shopName}</td>
-                      <td className="p-3">₹{o.subtotal}</td>
-                      <td className="p-3">₹{o.platformFee}</td>
-                      <td className="p-3 uppercase">{o.paymentStatus}</td>
-                      <td className="p-3 uppercase">{o.status}</td>
+              {orders.length === 0 ? (
+                <div className="p-6 text-xs text-[#6B645C]">
+                  No orders or transactions recorded yet.
+                </div>
+              ) : (
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-[#1E1B18] bg-[#FAF8F4] mono-num text-[10px] uppercase text-[#6B645C]">
+                      <th className="p-3">Receipt / KOT</th>
+                      <th className="p-3">Stall</th>
+                      <th className="p-3">Subtotal</th>
+                      <th className="p-3">Platform Fee</th>
+                      <th className="p-3">Payment</th>
+                      <th className="p-3">Status</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-[#EAE4DA] mono-num">
+                    {orders.map((o) => (
+                      <tr key={o.id}>
+                        <td className="p-3 font-semibold">
+                          {o.receiptCode} · {o.kotCode}
+                        </td>
+                        <td className="p-3 font-sans">{o.shopName}</td>
+                        <td className="p-3">₹{o.subtotal}</td>
+                        <td className="p-3">₹{o.platformFee}</td>
+                        <td className="p-3 uppercase">{o.paymentStatus}</td>
+                        <td className="p-3 uppercase">{o.status}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </div>
 
             {payouts.length > 0 && (
@@ -485,51 +623,59 @@ export function AdminControlClient({
             <h2 className="font-serif text-2xl font-bold">
               Review & Content Moderation
             </h2>
-            {reviews.map((rev) => (
-              <div
-                key={rev.id}
-                className="rounded-[4px] border border-[#EAE4DA] bg-[#FAF8F4] p-4 flex flex-wrap items-center justify-between gap-3"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-sm">{rev.productName}</span>
-                    <span className="mono-num text-xs text-[#C98A1C]">
-                      ★ {rev.rating}/5
-                    </span>
-                    {rev.isFlagged && (
-                      <span className="mono-num text-[10px] bg-[#C84B31] text-[#FFFFFF] px-2 py-0.5 rounded-[4px]">
-                        FLAGGED
+            {reviews.length === 0 ? (
+              <p className="text-xs text-[#6B645C]">
+                No diner reviews submitted yet.
+              </p>
+            ) : (
+              reviews.map((rev) => (
+                <div
+                  key={rev.id}
+                  className="rounded-[4px] border border-[#EAE4DA] bg-[#FAF8F4] p-4 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-sm">{rev.productName}</span>
+                      <span className="mono-num text-xs text-[#C98A1C]">
+                        ★ {rev.rating}/5
                       </span>
-                    )}
-                    {rev.isHidden && (
-                      <span className="mono-num text-[10px] bg-[#1E1B18] text-[#FAF8F4] px-2 py-0.5 rounded-[4px]">
-                        HIDDEN
-                      </span>
-                    )}
+                      {rev.isFlagged && (
+                        <span className="mono-num text-[10px] bg-[#C84B31] text-[#FFFFFF] px-2 py-0.5 rounded-[4px]">
+                          FLAGGED
+                        </span>
+                      )}
+                      {rev.isHidden && (
+                        <span className="mono-num text-[10px] bg-[#1E1B18] text-[#FAF8F4] px-2 py-0.5 rounded-[4px]">
+                          HIDDEN
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs text-[#6B645C]">
+                      “{rev.comment}” — {rev.userName}
+                    </p>
                   </div>
-                  <p className="mt-1 text-xs text-[#6B645C]">
-                    “{rev.comment}” — {rev.userName}
-                  </p>
-                </div>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => moderateReview(rev.id, "approve")}
-                    className="mono-num px-3 py-1.5 rounded-[4px] border border-[#2D5A43] text-[#2D5A43] text-xs font-semibold"
-                  >
-                    Approve
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => moderateReview(rev.id, "hide")}
-                    className="mono-num px-3 py-1.5 rounded-[4px] border border-[#C84B31] text-[#C84B31] text-xs font-semibold"
-                  >
-                    Hide
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busyAction}
+                      onClick={() => moderateReview(rev.id, "approve")}
+                      className="mono-num px-3 py-1.5 rounded-[4px] border border-[#2D5A43] text-[#2D5A43] text-xs font-semibold disabled:opacity-60"
+                    >
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyAction}
+                      onClick={() => moderateReview(rev.id, "hide")}
+                      className="mono-num px-3 py-1.5 rounded-[4px] border border-[#C84B31] text-[#C84B31] text-xs font-semibold disabled:opacity-60"
+                    >
+                      Hide
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))
+            )}
           </section>
         )}
 
@@ -621,21 +767,43 @@ export function AdminControlClient({
 
               <form
                 onSubmit={handleRestore}
-                className="pt-3 border-t border-[#EAE4DA] flex flex-col sm:flex-row gap-2.5"
+                className="pt-3 border-t border-[#EAE4DA] space-y-2.5"
               >
-                <input
-                  type="text"
-                  value={restorePhrase}
-                  onChange={(e) => setRestorePhrase(e.target.value)}
-                  placeholder='Type "RESTORE PRODUCTION" to confirm'
-                  className="flex-1 mono-num text-xs rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 py-2"
-                />
-                <button
-                  type="submit"
-                  className="stamp-btn bg-[#C84B31] text-[#FFFFFF] px-4 py-2 text-xs font-semibold"
-                >
-                  Validate & Queue Restore
-                </button>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <label className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 py-2 text-xs font-semibold cursor-pointer hover:bg-[#EAE4DA]/50">
+                    <Upload className="h-3.5 w-3.5 text-[#2D5A43]" />
+                    <span>
+                      {restoreFileName ? restoreFileName : "Choose Snapshot (.JSON)"}
+                    </span>
+                    <input
+                      type="file"
+                      accept=".json,application/json"
+                      onChange={handleSnapshotFileChange}
+                      className="sr-only"
+                    />
+                  </label>
+                  <span className="mono-num text-[11px] text-[#6B645C]">
+                    {restorePayload
+                      ? "Snapshot loaded & ready to restore"
+                      : "Optional: attach exported backup JSON"}
+                  </span>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <input
+                    type="text"
+                    value={restorePhrase}
+                    onChange={(e) => setRestorePhrase(e.target.value)}
+                    placeholder='Type "RESTORE PRODUCTION" to confirm'
+                    className="flex-1 mono-num text-xs rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 py-2"
+                  />
+                  <button
+                    type="submit"
+                    disabled={busyAction}
+                    className="stamp-btn bg-[#C84B31] text-[#FFFFFF] px-4 py-2 text-xs font-semibold disabled:opacity-60"
+                  >
+                    {restorePayload ? "Restore Snapshot" : "Validate & Queue Restore"}
+                  </button>
+                </div>
               </form>
             </section>
           </div>

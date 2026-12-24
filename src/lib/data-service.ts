@@ -1,8 +1,10 @@
 import type { Pool } from "pg";
 import { getPool, SCHEMA_DDL } from "@/lib/db";
 import {
+  loadAdminStateFromSupabase,
   loadCatalogFromSupabase,
   loadOrdersFromSupabase,
+  saveAdminStateToSupabase,
   saveCatalogToSupabase,
   saveOrdersToSupabase,
 } from "@/lib/supabase-state";
@@ -64,6 +66,7 @@ export interface MemoryStore {
   auditLogs: AuditLogDTO[];
   inquiries: VendorInquiryDTO[];
   settings: PlatformSettingsDTO;
+  bannedUserIds: string[];
   passwordHashes: Record<string, string>;
   receiptSeq: number;
 }
@@ -96,6 +99,7 @@ export function getMemoryStore(): MemoryStore {
         loyaltyPointsPer100Inr: 10,
         maintenanceMode: false,
       },
+      bannedUserIds: [],
       passwordHashes: {},
       receiptSeq: 411,
     };
@@ -152,6 +156,24 @@ export async function persistOrdersToStorage(): Promise<void> {
     notifications: mem.notifications,
     payouts: mem.payouts,
     receiptSeq: mem.receiptSeq,
+  });
+}
+
+export async function hydrateAdminFromStorage(forceFresh = false): Promise<void> {
+  const remote = await loadAdminStateFromSupabase(forceFresh);
+  if (!remote) return;
+  const mem = getMemoryStore();
+  if (Array.isArray(remote.auditLogs)) mem.auditLogs = remote.auditLogs;
+  if (remote.settings) mem.settings = remote.settings;
+  if (Array.isArray(remote.bannedUserIds)) mem.bannedUserIds = remote.bannedUserIds;
+}
+
+export async function persistAdminToStorage(): Promise<void> {
+  const mem = getMemoryStore();
+  await saveAdminStateToSupabase({
+    auditLogs: mem.auditLogs,
+    settings: mem.settings,
+    bannedUserIds: mem.bannedUserIds,
   });
 }
 
@@ -454,8 +476,13 @@ export async function getFoodPark(parkId = DEFAULT_PARK_ID): Promise<FoodParkDTO
     ]);
     if (rows[0]) return rowToPark(rows[0]);
   }
+  await hydrateAdminFromStorage();
   const mem = getMemoryStore();
-  return mem.parks.find((p) => p.id === parkId) ?? mem.parks[0];
+  const park = mem.parks.find((p) => p.id === parkId) ?? mem.parks[0];
+  return {
+    ...park,
+    platformFeePct: mem.settings.platformFeePct ?? park.platformFeePct,
+  };
 }
 
 export async function listShops(parkId = DEFAULT_PARK_ID): Promise<ShopDTO[]> {

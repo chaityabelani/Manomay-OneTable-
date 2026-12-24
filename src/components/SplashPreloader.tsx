@@ -20,8 +20,8 @@ export function SplashPreloader() {
     }
 
     setVisible(true);
-    const fadeTimer = setTimeout(() => setFadingOut(true), 1750);
-    const hideTimer = setTimeout(() => setVisible(false), 2080);
+    const fadeTimer = setTimeout(() => setFadingOut(true), 850);
+    const hideTimer = setTimeout(() => setVisible(false), 1120);
 
     return () => {
       clearTimeout(fadeTimer);

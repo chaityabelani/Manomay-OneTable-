@@ -1,5 +1,5 @@
 import { DEFAULT_PARK_ID } from "@/lib/seed";
-import type { UserRole } from "@/types/manomay";
+import type { UserProfileDTO, UserRole } from "@/types/manomay";
 
 export interface SupabaseConfig {
   url: string;
@@ -324,5 +324,97 @@ export async function supabasePasswordLogin(input: {
     };
   } catch {
     return { found: false };
+  }
+}
+
+export async function supabaseListUsers(): Promise<UserProfileDTO[]> {
+  const cfg = resolveSupabaseAuthConfig();
+  if (!cfg) return [];
+
+  try {
+    const res = await fetch(
+      `${cfg.url}/auth/v1/admin/users?page=1&per_page=100`,
+      {
+        headers: {
+          apikey: cfg.serviceKey,
+          Authorization: `Bearer ${cfg.serviceKey}`,
+        },
+        cache: "no-store",
+        signal: AbortSignal.timeout(4000),
+      }
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      users?: Array<{
+        id?: string;
+        email?: string;
+        created_at?: string;
+        banned_until?: string | null;
+        user_metadata?: Record<string, unknown>;
+      }>;
+    };
+    return (data.users ?? [])
+      .filter((u) => Boolean(u.id && u.email))
+      .map((u) => {
+        const meta = u.user_metadata || {};
+        const role =
+          meta.role === "vendor" || meta.role === "super-admin"
+            ? (meta.role as UserRole)
+            : "customer";
+        const bannedUntilMs = u.banned_until
+          ? new Date(u.banned_until).getTime()
+          : 0;
+        const isBanned =
+          Boolean(meta.isBanned) || (bannedUntilMs > Date.now());
+        return {
+          id: String(u.id),
+          name:
+            typeof meta.name === "string" && meta.name.trim()
+              ? meta.name.trim()
+              : String(u.email).split("@")[0],
+          email: String(u.email),
+          phone: typeof meta.phone === "string" ? meta.phone : "",
+          role,
+          savedAddress: "",
+          dietaryPreference: "all",
+          loyaltyPoints: role === "customer" ? 250 : 0,
+          isBanned,
+          shopId: typeof meta.shopId === "string" ? meta.shopId : undefined,
+          createdAt: u.created_at || new Date().toISOString(),
+        };
+      });
+  } catch {
+    return [];
+  }
+}
+
+export async function supabaseSetUserBanned(
+  userId: string,
+  isBanned: boolean
+): Promise<boolean> {
+  const cfg = resolveSupabaseAuthConfig();
+  if (!cfg) return false;
+
+  try {
+    const res = await fetch(
+      `${cfg.url}/auth/v1/admin/users/${encodeURIComponent(userId)}`,
+      {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: cfg.serviceKey,
+          Authorization: `Bearer ${cfg.serviceKey}`,
+        },
+        body: JSON.stringify({
+          ban_duration: isBanned ? "876000h" : "none",
+          user_metadata: { isBanned },
+        }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(4000),
+      }
+    );
+    return res.ok;
+  } catch {
+    return false;
   }
 }

@@ -1,16 +1,19 @@
 import {
   ensureSupabasePool,
   getMemoryStore,
+  hydrateAdminFromStorage,
   hydrateCatalogFromStorage,
   hydrateOrdersFromStorage,
   listOrders,
   listProducts,
   listShops,
+  persistAdminToStorage,
   persistCatalogToStorage,
   persistOrdersToStorage,
 } from "@/lib/data-service";
 import { emitManomayEvent } from "@/lib/events";
 import { DEFAULT_PARK_ID } from "@/lib/seed";
+import { supabaseListUsers, supabaseSetUserBanned } from "@/lib/supabase-auth";
 import type {
   AuditLogDTO,
   CouponDTO,
@@ -46,7 +49,11 @@ export async function appendAuditLog(entry: {
       [log.id, log.actorRole, log.actorName, log.action, log.targetId, log.details]
     );
   } else {
-    getMemoryStore().auditLogs.unshift(log);
+    await hydrateAdminFromStorage();
+    const mem = getMemoryStore();
+    mem.auditLogs.unshift(log);
+    if (mem.auditLogs.length > 100) mem.auditLogs.length = 100;
+    await persistAdminToStorage();
   }
   return log;
 }
@@ -705,7 +712,31 @@ export async function listAllUsers(): Promise<UserProfileDTO[]> {
       }));
     }
   }
-  return getMemoryStore().users;
+
+  const [, sbUsers] = await Promise.all([
+    hydrateAdminFromStorage(),
+    supabaseListUsers(),
+  ]);
+  const mem = getMemoryStore();
+  const bannedSet = new Set(mem.bannedUserIds);
+  const byEmail = new Map<string, UserProfileDTO>();
+
+  for (const u of mem.users) {
+    byEmail.set(u.email.toLowerCase(), {
+      ...u,
+      isBanned: u.isBanned || bannedSet.has(u.id),
+    });
+  }
+  for (const u of sbUsers) {
+    byEmail.set(u.email.toLowerCase(), {
+      ...u,
+      isBanned: u.isBanned || bannedSet.has(u.id),
+    });
+  }
+
+  return Array.from(byEmail.values()).sort((a, b) =>
+    b.createdAt.localeCompare(a.createdAt)
+  );
 }
 
 export async function toggleUserBan(
@@ -717,8 +748,18 @@ export async function toggleUserBan(
   if (pool) {
     await pool.query("UPDATE users SET is_banned = $2 WHERE id = $1", [userId, isBanned]);
   } else {
-    const u = getMemoryStore().users.find((x) => x.id === userId);
+    await hydrateAdminFromStorage(true);
+    const mem = getMemoryStore();
+    const u = mem.users.find((x) => x.id === userId);
     if (u) u.isBanned = isBanned;
+    const nextBanned = new Set(mem.bannedUserIds);
+    if (isBanned) nextBanned.add(userId);
+    else nextBanned.delete(userId);
+    mem.bannedUserIds = Array.from(nextBanned);
+    await Promise.all([
+      persistAdminToStorage(),
+      supabaseSetUserBanned(userId, isBanned),
+    ]);
   }
   await appendAuditLog({
     actorRole: "super-admin",
@@ -812,7 +853,6 @@ export async function moderateReview(
 }
 
 export async function getPlatformSettings(): Promise<PlatformSettingsDTO> {
-  const mem = getMemoryStore();
   const pool = await ensureSupabasePool();
   if (pool) {
     const { rows } = await pool.query(
@@ -821,26 +861,33 @@ export async function getPlatformSettings(): Promise<PlatformSettingsDTO> {
     );
     if (rows[0]) {
       return {
-        ...mem.settings,
+        ...getMemoryStore().settings,
         platformFeePct: Number(rows[0].platform_fee_pct ?? 2.5),
       };
     }
   }
-  return { ...mem.settings };
+  await hydrateAdminFromStorage();
+  return { ...getMemoryStore().settings };
 }
 
 export async function updatePlatformSettings(
   patch: Partial<PlatformSettingsDTO>,
   actorName: string
 ): Promise<PlatformSettingsDTO> {
+  await hydrateAdminFromStorage(true);
   const mem = getMemoryStore();
   mem.settings = { ...mem.settings, ...patch };
+  if (typeof patch.platformFeePct === "number" && mem.parks[0]) {
+    mem.parks[0].platformFeePct = patch.platformFeePct;
+  }
   const pool = await ensureSupabasePool();
   if (pool && typeof patch.platformFeePct === "number") {
     await pool.query("UPDATE food_parks SET platform_fee_pct = $2 WHERE id = $1", [
       DEFAULT_PARK_ID,
       patch.platformFeePct,
     ]);
+  } else if (!pool) {
+    await persistAdminToStorage();
   }
   await appendAuditLog({
     actorRole: "super-admin",
@@ -870,6 +917,7 @@ export async function listAuditLogs(): Promise<AuditLogDTO[]> {
       }));
     }
   }
+  await hydrateAdminFromStorage();
   return getMemoryStore().auditLogs;
 }
 
@@ -887,6 +935,7 @@ export async function exportDatabaseSnapshot(actorName: string) {
 
   const timestamp = new Date().toISOString();
   getMemoryStore().settings.lastBackupAt = timestamp;
+  await persistAdminToStorage();
   await appendAuditLog({
     actorRole: "super-admin",
     actorName,
@@ -908,4 +957,61 @@ export async function exportDatabaseSnapshot(actorName: string) {
     },
     data: { shops, products, orders, reviews, coupons, payouts, settings },
   };
+}
+
+export async function restoreDatabaseSnapshot(
+  snapshot: {
+    version?: string;
+    data?: {
+      shops?: ShopDTO[];
+      products?: ProductDTO[];
+      orders?: OrderDTO[];
+      reviews?: ReviewDTO[];
+      coupons?: CouponDTO[];
+      payouts?: PayoutRequestDTO[];
+      settings?: PlatformSettingsDTO;
+    };
+  },
+  actorName: string
+): Promise<{ counts: Record<string, number> }> {
+  await Promise.all([
+    hydrateCatalogFromStorage(true),
+    hydrateOrdersFromStorage(true),
+    hydrateAdminFromStorage(true),
+  ]);
+
+  const mem = getMemoryStore();
+  const data = snapshot.data ?? {};
+  if (Array.isArray(data.shops)) mem.shops = data.shops;
+  if (Array.isArray(data.products)) mem.products = data.products;
+  if (Array.isArray(data.orders)) mem.orders = data.orders;
+  if (Array.isArray(data.reviews)) mem.reviews = data.reviews;
+  if (Array.isArray(data.coupons)) mem.coupons = data.coupons;
+  if (Array.isArray(data.payouts)) mem.payouts = data.payouts;
+  if (data.settings) mem.settings = { ...mem.settings, ...data.settings };
+
+  await Promise.all([
+    persistCatalogToStorage(),
+    persistOrdersToStorage(),
+    persistAdminToStorage(),
+  ]);
+
+  const counts = {
+    shops: mem.shops.length,
+    products: mem.products.length,
+    orders: mem.orders.length,
+    reviews: mem.reviews.length,
+    coupons: mem.coupons.length,
+    payouts: mem.payouts.length,
+  };
+
+  await appendAuditLog({
+    actorRole: "super-admin",
+    actorName,
+    action: "DB_RESTORE_EXECUTED",
+    targetId: snapshot.version || "manomay-backup-v1",
+    details: `Restored ${counts.shops} stalls, ${counts.products} dishes, ${counts.orders} orders`,
+  });
+
+  return { counts };
 }

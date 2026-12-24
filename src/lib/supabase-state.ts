@@ -1,10 +1,12 @@
 import { resolveSupabaseAuthConfig } from "@/lib/supabase-auth";
 import type {
+  AuditLogDTO,
   CouponDTO,
   NotificationDTO,
   OrderDTO,
   OrderGroupDTO,
   PayoutRequestDTO,
+  PlatformSettingsDTO,
   ProductDTO,
   ReviewDTO,
   ShopDTO,
@@ -14,7 +16,7 @@ import type {
 export const STATE_BUCKET = "manomay-state";
 export const DISH_IMAGES_BUCKET = "dish-images";
 
-const CACHE_TTL_MS = 1500;
+const CACHE_TTL_MS = 2500;
 
 export interface PersistedCatalog {
   shops: ShopDTO[];
@@ -32,6 +34,12 @@ export interface PersistedOrdersState {
   receiptSeq: number;
 }
 
+export interface PersistedAdminState {
+  auditLogs: AuditLogDTO[];
+  settings: PlatformSettingsDTO;
+  bannedUserIds: string[];
+}
+
 declare global {
   // eslint-disable-next-line no-var
   var _manomayBucketsReady: Set<string> | undefined;
@@ -39,6 +47,14 @@ declare global {
   var _manomayCatalogSyncAt: number | undefined;
   // eslint-disable-next-line no-var
   var _manomayOrdersSyncAt: number | undefined;
+  // eslint-disable-next-line no-var
+  var _manomayAdminSyncAt: number | undefined;
+  // eslint-disable-next-line no-var
+  var _manomayCatalogInflight: Promise<PersistedCatalog | null> | undefined;
+  // eslint-disable-next-line no-var
+  var _manomayOrdersInflight: Promise<PersistedOrdersState | null> | undefined;
+  // eslint-disable-next-line no-var
+  var _manomayAdminInflight: Promise<PersistedAdminState | null> | undefined;
 }
 
 export async function ensureStorageBucket(
@@ -154,15 +170,22 @@ export async function loadCatalogFromSupabase(
   ) {
     return null;
   }
-  const data = await readStateJson<PersistedCatalog>("catalog.json");
-  global._manomayCatalogSyncAt = Date.now();
-  return data;
+  if (!forceFresh && global._manomayCatalogInflight) {
+    return global._manomayCatalogInflight;
+  }
+  const req = readStateJson<PersistedCatalog>("catalog.json").finally(() => {
+    global._manomayCatalogInflight = undefined;
+    global._manomayCatalogSyncAt = Date.now();
+  });
+  global._manomayCatalogInflight = req;
+  return req;
 }
 
 export async function saveCatalogToSupabase(
   catalog: PersistedCatalog
 ): Promise<void> {
   global._manomayCatalogSyncAt = Date.now();
+  global._manomayCatalogInflight = undefined;
   await writeStateJson("catalog.json", catalog);
 }
 
@@ -177,14 +200,51 @@ export async function loadOrdersFromSupabase(
   ) {
     return null;
   }
-  const data = await readStateJson<PersistedOrdersState>("orders.json");
-  global._manomayOrdersSyncAt = Date.now();
-  return data;
+  if (!forceFresh && global._manomayOrdersInflight) {
+    return global._manomayOrdersInflight;
+  }
+  const req = readStateJson<PersistedOrdersState>("orders.json").finally(() => {
+    global._manomayOrdersInflight = undefined;
+    global._manomayOrdersSyncAt = Date.now();
+  });
+  global._manomayOrdersInflight = req;
+  return req;
 }
 
 export async function saveOrdersToSupabase(
   ordersState: PersistedOrdersState
 ): Promise<void> {
   global._manomayOrdersSyncAt = Date.now();
+  global._manomayOrdersInflight = undefined;
   await writeStateJson("orders.json", ordersState);
+}
+
+export async function loadAdminStateFromSupabase(
+  forceFresh = false
+): Promise<PersistedAdminState | null> {
+  const now = Date.now();
+  if (
+    !forceFresh &&
+    global._manomayAdminSyncAt &&
+    now - global._manomayAdminSyncAt < CACHE_TTL_MS
+  ) {
+    return null;
+  }
+  if (!forceFresh && global._manomayAdminInflight) {
+    return global._manomayAdminInflight;
+  }
+  const req = readStateJson<PersistedAdminState>("admin.json").finally(() => {
+    global._manomayAdminInflight = undefined;
+    global._manomayAdminSyncAt = Date.now();
+  });
+  global._manomayAdminInflight = req;
+  return req;
+}
+
+export async function saveAdminStateToSupabase(
+  adminState: PersistedAdminState
+): Promise<void> {
+  global._manomayAdminSyncAt = Date.now();
+  global._manomayAdminInflight = undefined;
+  await writeStateJson("admin.json", adminState);
 }
