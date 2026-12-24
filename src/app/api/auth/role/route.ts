@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
 
 const LoginSchema = z.object({
   role: z.enum(["customer", "vendor", "super-admin"]).default("customer"),
-  email: z.string().email().optional(),
+  email: z.string().trim().email().optional(),
   password: z.string().min(4).optional(),
   mfaPin: z.string().optional(),
   name: z.string().optional(),
@@ -45,9 +45,9 @@ const LoginSchema = z.object({
 
 function getAdminAuthConfig() {
   return {
-    email: (process.env.ADMIN_EMAIL || "admin@manomay.in").trim().toLowerCase(),
-    password: process.env.ADMIN_PASSWORD || "Manomay@Admin2026",
-    mfaCode: (process.env.ADMIN_MFA_CODE || "409108").trim(),
+    email: (process.env.ADMIN_EMAIL || "superadmin@manomay.in").trim().toLowerCase(),
+    password: (process.env.ADMIN_PASSWORD || "Manomay2026!").trim(),
+    mfaCode: (process.env.ADMIN_MFA_CODE || "908108").trim(),
   };
 }
 
@@ -67,7 +67,7 @@ export async function POST(req: NextRequest) {
 
   const { role, email, password, mfaPin, name, shopId } = parsed.data;
 
-  // Enforce Admin MFA code upfront for super-admin access
+  // Enforce Admin credentials & MFA code upfront for super-admin access
   if (role === "super-admin") {
     const adminCfg = getAdminAuthConfig();
     if (!mfaPin || mfaPin.trim() !== adminCfg.mfaCode) {
@@ -75,6 +75,29 @@ export async function POST(req: NextRequest) {
         { error: "Invalid Admin MFA Auth Code." },
         { status: 401 }
       );
+    }
+
+    // Issue Admin session immediately when matching configured super-admin credentials
+    if (
+      email &&
+      email.trim().toLowerCase() === adminCfg.email &&
+      password &&
+      password.trim() === adminCfg.password
+    ) {
+      const token = await signRoleToken({
+        userId: "usr-super-admin",
+        name: name?.trim() || "Super Admin",
+        role: "super-admin",
+        parkId: "park-indiranagar-01",
+      });
+      const res = NextResponse.json({
+        ok: true,
+        role: "super-admin",
+        name: name?.trim() || "Super Admin",
+        redirectTo: "/admin",
+      });
+      setRoleSessionCookies(res, "super-admin", token);
+      return res;
     }
   }
 

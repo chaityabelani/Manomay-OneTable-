@@ -42,7 +42,7 @@ const ROLE_CONFIG: Record<
   },
   "super-admin": {
     label: "Admin",
-    placeholderEmail: "admin@manomay.in",
+    placeholderEmail: "superadmin@manomay.in",
     defaultDest: "/admin",
     description: "Platform governance, vendor KYC verification, moderation, transaction logs, and DB backups.",
     badge: "SUPER-USER + MFA",
@@ -100,6 +100,7 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
   const switchRole = (role: UserRole) => {
     setSelectedRole(role);
     setError(null);
+    setEmail("");
     setPassword("");
     setMfaPin("");
   };
@@ -302,7 +303,7 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
             </div>
           </div>
 
-          <form onSubmit={handleLogin} className="space-y-4">
+          <form key={selectedRole} onSubmit={handleLogin} className="space-y-4">
             <div>
               <label className="block mono-num text-[11px] uppercase text-[#6B645C] mb-1.5">
                 Email Address
@@ -313,7 +314,7 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder={activeConfig.placeholderEmail}
-                autoComplete="email"
+                autoComplete={selectedRole === "super-admin" ? "off" : "email"}
                 className="min-h-[46px] w-full rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 text-sm focus:outline-none"
               />
             </div>
@@ -331,7 +332,7 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter password (min 4 characters)"
-                  autoComplete="current-password"
+                  autoComplete={selectedRole === "super-admin" ? "new-password" : "current-password"}
                   className="w-full bg-transparent text-sm focus:outline-none"
                 />
                 <button
