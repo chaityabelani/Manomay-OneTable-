@@ -25,6 +25,10 @@ export default function VendorDashboardPage() {
 
   const [shop, setShop] = useState<ShopDTO | null>(null);
   const [availableBalance, setAvailableBalance] = useState(0);
+  const [togglingOpen, setTogglingOpen] = useState(false);
+  const [togglingVegOnly, setTogglingVegOnly] = useState(false);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.all([
@@ -52,28 +56,88 @@ export default function VendorDashboardPage() {
     return { gross, active, completedCount: completed.length };
   }, [orders]);
 
+  useEffect(() => {
+    if (!actionNotice) return;
+    const t = setTimeout(() => setActionNotice(null), 4500);
+    return () => clearTimeout(t);
+  }, [actionNotice]);
+
   const updateRush = async (mins: number) => {
+    setActionError(null);
     const res = await fetch("/api/vendor/catalog", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "set_rush", rushMinutesOffset: mins }),
     });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.shop) setShop(data.shop);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setActionError(data.error || "Failed to update prep ETA offset.");
+      return;
+    }
+    if (data.shop) {
+      setShop(data.shop);
+      setActionNotice(`Prep ETA rush offset set to +${mins}m.`);
     }
   };
 
   const toggleOpen = async () => {
-    if (!shop) return;
-    const res = await fetch("/api/vendor/catalog", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "update_profile", isOpen: !shop.isOpen }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.shop) setShop(data.shop);
+    if (!shop || togglingOpen) return;
+    setActionError(null);
+    setTogglingOpen(true);
+    const nextOpen = !shop.isOpen;
+    try {
+      const res = await fetch("/api/vendor/catalog", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "update_profile", isOpen: nextOpen }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.shop) {
+        setActionError(data.error || "Failed to update stall Open/Closed status.");
+        return;
+      }
+      setShop(data.shop);
+      setActionNotice(
+        data.shop.isOpen
+          ? "Stall is now OPEN — accepting live customer orders."
+          : "Stall is now CLOSED — ordering from your counter is blocked for diners."
+      );
+    } catch {
+      setActionError("Network error while updating stall status.");
+    } finally {
+      setTogglingOpen(false);
+    }
+  };
+
+  const toggleVegOnly = async () => {
+    if (!shop || togglingVegOnly) return;
+    setActionError(null);
+    setTogglingVegOnly(true);
+    const nextVegOnly = !shop.isVegOnly;
+    try {
+      const res = await fetch("/api/vendor/catalog", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_profile",
+          isVegOnly: nextVegOnly,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.shop) {
+        setActionError(data.error || "Failed to update kitchen dietary type.");
+        return;
+      }
+      setShop(data.shop);
+      setActionNotice(
+        data.shop.isVegOnly
+          ? "Counter marked as PURE VEG kitchen."
+          : "Counter marked as VEG & NON-VEG kitchen."
+      );
+    } catch {
+      setActionError("Network error while updating dietary type.");
+    } finally {
+      setTogglingVegOnly(false);
     }
   };
 
@@ -89,20 +153,42 @@ export default function VendorDashboardPage() {
           </h2>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {shop && (
-            <button
-              type="button"
-              onClick={toggleOpen}
-              className={`mono-num inline-flex items-center gap-1.5 rounded-[4px] border px-3 py-2 text-xs font-semibold ${
-                shop.isOpen
-                  ? "border-[#2D5A43] bg-[#2D5A43] text-[#FAF8F4]"
-                  : "border-[#C84B31] bg-[#C84B31] text-[#FFFFFF]"
-              }`}
-            >
-              <Power className="h-3.5 w-3.5" />
-              <span>{shop.isOpen ? "STALL OPEN" : "STALL CLOSED"}</span>
-            </button>
+            <>
+              <button
+                type="button"
+                disabled={togglingVegOnly}
+                onClick={toggleVegOnly}
+                className={`mono-num inline-flex items-center gap-1.5 rounded-[4px] border px-3 py-2 text-xs font-semibold disabled:opacity-60 ${
+                  shop.isVegOnly
+                    ? "border-[#2D5A43] bg-[#FFFFFF] text-[#2D5A43]"
+                    : "border-[#1E1B18] bg-[#FFFFFF] text-[#1E1B18]"
+                }`}
+              >
+                <DietMark isVeg={shop.isVegOnly} size="sm" />
+                <span>{shop.isVegOnly ? "PURE VEG" : "VEG + NON-VEG"}</span>
+              </button>
+              <button
+                type="button"
+                disabled={togglingOpen}
+                onClick={toggleOpen}
+                className={`mono-num inline-flex items-center gap-1.5 rounded-[4px] border px-3 py-2 text-xs font-semibold disabled:opacity-60 ${
+                  shop.isOpen
+                    ? "border-[#2D5A43] bg-[#2D5A43] text-[#FAF8F4]"
+                    : "border-[#C84B31] bg-[#C84B31] text-[#FFFFFF]"
+                }`}
+              >
+                <Power className="h-3.5 w-3.5" />
+                <span>
+                  {togglingOpen
+                    ? "SAVING..."
+                    : shop.isOpen
+                      ? "STALL OPEN"
+                      : "STALL CLOSED"}
+                </span>
+              </button>
+            </>
           )}
           <button
             type="button"
@@ -115,9 +201,31 @@ export default function VendorDashboardPage() {
         </div>
       </div>
 
-      {notice && (
+      {shop && !shop.isOpen && (
+        <div className="rounded-[4px] border border-[#C84B31] bg-[#FFFFFF] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#C84B31]">
+          <span className="font-semibold">
+            YOUR STALL IS CURRENTLY CLOSED — Customer menus and checkout block new orders until you reopen.
+          </span>
+          <button
+            type="button"
+            disabled={togglingOpen}
+            onClick={toggleOpen}
+            className="mono-num rounded-[4px] bg-[#2D5A43] text-[#FAF8F4] px-3 py-1 font-semibold"
+          >
+            Reopen Stall
+          </button>
+        </div>
+      )}
+
+      {actionError && (
+        <div className="rounded-[4px] border border-[#C84B31] bg-[#FFFFFF] px-4 py-2.5 text-xs font-semibold text-[#C84B31]">
+          {actionError}
+        </div>
+      )}
+
+      {(actionNotice || notice) && (
         <div className="rounded-[4px] border border-[#2D5A43] bg-[#FFFFFF] px-4 py-2.5 text-xs font-semibold text-[#2D5A43]">
-          {notice}
+          {actionNotice || notice}
         </div>
       )}
 

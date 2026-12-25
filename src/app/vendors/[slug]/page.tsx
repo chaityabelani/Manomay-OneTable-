@@ -158,7 +158,10 @@ export default async function VendorProfilePage({
           <div className="p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAE4DA] pb-3">
               <div className="flex items-center gap-3">
-                <DietMark isVeg={shop.isVegOnly} showLabel={true} />
+                <DietMark
+                  variant={shop.isVegOnly ? "veg" : "mixed"}
+                  showLabel={true}
+                />
                 {shop.verificationStatus === "verified" && (
                   <span className="mono-num inline-flex items-center gap-1 text-[11px] font-semibold text-[#2D5A43]">
                     <ShieldCheck className="h-3.5 w-3.5" />

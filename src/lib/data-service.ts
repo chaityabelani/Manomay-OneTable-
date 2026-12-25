@@ -531,7 +531,10 @@ export async function getFoodPark(
   };
 }
 
-export async function listShops(parkId = DEFAULT_PARK_ID): Promise<ShopDTO[]> {
+export async function listShops(
+  parkId = DEFAULT_PARK_ID,
+  forceFresh = false
+): Promise<ShopDTO[]> {
   const pool = await ensureSupabasePool();
   if (pool) {
     const { rows } =
@@ -543,7 +546,7 @@ export async function listShops(parkId = DEFAULT_PARK_ID): Promise<ShopDTO[]> {
           );
     return rows.map(rowToShop);
   }
-  await hydrateCatalogFromStorage();
+  await hydrateCatalogFromStorage(forceFresh);
   return getMemoryStore()
     .shops.filter((s) => parkId === "all" || s.parkId === parkId)
     .sort((a, b) => a.stallNumber.localeCompare(b.stallNumber));
@@ -650,7 +653,7 @@ export async function getVendorProfileBySlug(slug: string): Promise<{
     return { shop, products, reviews };
   }
 
-  await hydrateCatalogFromStorage();
+  await hydrateCatalogFromStorage(true);
   const mem = getMemoryStore();
   const shop = mem.shops.find(
     (s) => s.slug?.toLowerCase() === normalized || s.id.toLowerCase() === normalized
@@ -707,6 +710,7 @@ export async function listProducts(filters?: {
   shopId?: string;
   vegOnly?: boolean;
   includeUnavailable?: boolean;
+  forceFresh?: boolean;
 }): Promise<ProductDTO[]> {
   const parkId = filters?.parkId ?? (filters?.shopId ? "all" : DEFAULT_PARK_ID);
   const pool = await ensureSupabasePool();
@@ -735,7 +739,7 @@ export async function listProducts(filters?: {
     return rows.map(rowToProduct);
   }
 
-  await hydrateCatalogFromStorage();
+  await hydrateCatalogFromStorage(Boolean(filters?.forceFresh));
   return getMemoryStore().products.filter((p) => {
     if (parkId !== "all" && p.parkId !== parkId) return false;
     if (filters?.shopId && p.shopId !== filters.shopId) return false;
@@ -1148,15 +1152,57 @@ export async function createSplitOrderGroup(input: {
   markPaid?: boolean;
 }): Promise<OrderGroupDTO> {
   const normalizedTable = normalizeTableCode(input.tableNumber);
-  const park = await getFoodPark(input.parkId);
-  const shops = await listShops(input.parkId);
+  const [park, shops, products] = await Promise.all([
+    getFoodPark(input.parkId, true),
+    listShops(input.parkId, true),
+    listProducts({
+      parkId: input.parkId,
+      includeUnavailable: true,
+      forceFresh: true,
+    }),
+  ]);
   const shopMap = new Map(shops.map((s) => [s.id, s]));
+  const productMap = new Map(products.map((p) => [p.id, p]));
 
   const grouped = new Map<string, OrderLineItem[]>();
   for (const line of input.items) {
     const list = grouped.get(line.shopId) ?? [];
     list.push(line);
     grouped.set(line.shopId, list);
+  }
+
+  // Strictly block orders targeting closed/suspended stalls or 86'd items
+  const closedStallNames: string[] = [];
+  for (const [shopId, lines] of grouped.entries()) {
+    const shop = shopMap.get(shopId);
+    if (!shop) {
+      throw new Error(
+        `Order blocked: ${lines[0]?.shopName || shopId} is not available in this Food Park.`
+      );
+    }
+    if (
+      !shop.isOpen ||
+      shop.verificationStatus === "suspended" ||
+      shop.verificationStatus === "rejected"
+    ) {
+      closedStallNames.push(shop.name);
+      continue;
+    }
+    for (const line of lines) {
+      const catalogProduct = productMap.get(line.productId);
+      if (catalogProduct && !catalogProduct.isAvailable) {
+        throw new Error(
+          `Order blocked: "${catalogProduct.name}" from ${shop.name} is currently sold out (86'd).`
+        );
+      }
+    }
+  }
+  if (closedStallNames.length > 0) {
+    throw new Error(
+      `Order blocked: ${closedStallNames.join(", ")} ${
+        closedStallNames.length === 1 ? "is" : "are"
+      } currently CLOSED and not accepting orders.`
+    );
   }
 
   const shopPrepTimes = new Map<string, number>();

@@ -25,6 +25,10 @@ export default function VendorProfileSettingsPage() {
   const [payouts, setPayouts] = useState<PayoutRequestDTO[]>([]);
   const [availableBalance, setAvailableBalance] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
+  const [errorNotice, setErrorNotice] = useState<string | null>(null);
+  const [togglingOpen, setTogglingOpen] = useState(false);
+  const [togglingVegOnly, setTogglingVegOnly] = useState(false);
+  const [busyProductId, setBusyProductId] = useState<string | null>(null);
 
   // Profile fields
   const [name, setName] = useState("");
@@ -34,6 +38,7 @@ export default function VendorProfileSettingsPage() {
   const [slug, setSlug] = useState("");
   const [parkId, setParkId] = useState("");
   const [isOpen, setIsOpen] = useState(true);
+  const [isVegOnly, setIsVegOnly] = useState(false);
 
   // Add Dish fields
   const [newName, setNewName] = useState("");
@@ -72,6 +77,7 @@ export default function VendorProfileSettingsPage() {
         setSlug(s.slug || s.id);
         setParkId(s.parkId);
         setIsOpen(s.isOpen);
+        setIsVegOnly(Boolean(s.isVegOnly));
       }
       setProducts(cat.products ?? []);
     }
@@ -98,6 +104,7 @@ export default function VendorProfileSettingsPage() {
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorNotice(null);
     const res = await fetch("/api/vendor/catalog", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -110,12 +117,83 @@ export default function VendorProfileSettingsPage() {
         slug,
         parkId: parkId || undefined,
         isOpen,
+        isVegOnly,
       }),
     });
-    if (res.ok) {
-      setNotice("Stall profile, Food Park assignment & SEO settings saved.");
-      void loadAll();
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setErrorNotice(data.error || "Failed to save stall profile.");
+      return;
+    }
+    if (data.shop) {
+      setShop(data.shop);
+      setIsOpen(data.shop.isOpen);
+      setIsVegOnly(Boolean(data.shop.isVegOnly));
+    }
+    setNotice("Stall profile, Food Park assignment & status saved.");
+    void loadAll();
+    router.refresh();
+  };
+
+  const handleQuickToggleOpen = async () => {
+    if (togglingOpen) return;
+    setErrorNotice(null);
+    setTogglingOpen(true);
+    const nextOpen = !isOpen;
+    try {
+      const res = await fetch("/api/vendor/catalog", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "update_profile", isOpen: nextOpen }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.shop) {
+        setErrorNotice(data.error || "Failed to update stall Open/Closed state.");
+        return;
+      }
+      setShop(data.shop);
+      setIsOpen(data.shop.isOpen);
+      setNotice(
+        data.shop.isOpen
+          ? "Stall is now OPEN — accepting live customer orders."
+          : "Stall is now CLOSED — ordering from your counter is blocked."
+      );
       router.refresh();
+    } catch {
+      setErrorNotice("Network error while toggling stall status.");
+    } finally {
+      setTogglingOpen(false);
+    }
+  };
+
+  const handleQuickToggleVegOnly = async () => {
+    if (togglingVegOnly) return;
+    setErrorNotice(null);
+    setTogglingVegOnly(true);
+    const nextVegOnly = !isVegOnly;
+    try {
+      const res = await fetch("/api/vendor/catalog", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "update_profile", isVegOnly: nextVegOnly }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.shop) {
+        setErrorNotice(data.error || "Failed to update kitchen dietary type.");
+        return;
+      }
+      setShop(data.shop);
+      setIsVegOnly(Boolean(data.shop.isVegOnly));
+      setNotice(
+        data.shop.isVegOnly
+          ? "Kitchen marked as Pure Veg Stall."
+          : "Kitchen marked as Veg & Non-Veg Stall."
+      );
+      router.refresh();
+    } catch {
+      setErrorNotice("Network error while updating kitchen dietary mode.");
+    } finally {
+      setTogglingVegOnly(false);
     }
   };
 
@@ -129,6 +207,7 @@ export default function VendorProfileSettingsPage() {
   const handleAddDish = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim() || savingDish) return;
+    setErrorNotice(null);
     setSavingDish(true);
     try {
       let imageUrl: string | undefined;
@@ -136,9 +215,9 @@ export default function VendorProfileSettingsPage() {
         const fd = new FormData();
         fd.append("file", newFile);
         const up = await fetch("/api/vendor/upload", { method: "POST", body: fd });
-        const upData = await up.json();
+        const upData = await up.json().catch(() => ({}));
         if (!up.ok) {
-          setNotice(upData.error || "Failed to upload dish photo.");
+          setErrorNotice(upData.error || "Failed to upload dish photo.");
           return;
         }
         imageUrl = upData.imageUrl;
@@ -156,45 +235,111 @@ export default function VendorProfileSettingsPage() {
           imageUrl,
         }),
       });
-      if (res.ok) {
-        setNewName("");
-        setNewDesc("");
-        setNewPrice("");
-        if (previewUrl) URL.revokeObjectURL(previewUrl);
-        setNewFile(null);
-        setPreviewUrl(null);
-        setNotice("Dish added to your private catalog.");
-        void loadAll();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorNotice(data.error || "Failed to publish dish.");
+        return;
       }
+      setNewName("");
+      setNewDesc("");
+      setNewPrice("");
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      setNewFile(null);
+      setPreviewUrl(null);
+      setNotice(
+        `"${data.product?.name || "Dish"}" published as ${newIsVeg ? "VEG" : "NON-VEG"} to your Food Park menu.`
+      );
+      void loadAll();
+    } catch {
+      setErrorNotice("Network error while adding dish.");
     } finally {
       setSavingDish(false);
     }
   };
 
   const toggle86 = async (productId: string, nextAvailable: boolean) => {
-    const res = await fetch("/api/vendor/catalog", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "toggle_86",
-        productId,
-        isAvailable: nextAvailable,
-      }),
-    });
-    if (res.ok) void loadAll();
+    setErrorNotice(null);
+    setBusyProductId(productId);
+    try {
+      const res = await fetch("/api/vendor/catalog", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "toggle_86",
+          productId,
+          isAvailable: nextAvailable,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.product) {
+        setErrorNotice(data.error || "Failed to update dish availability.");
+        return;
+      }
+      setProducts((prev) =>
+        prev.map((p) => (p.id === productId ? data.product : p))
+      );
+      setNotice(
+        `${data.product.name} is now ${
+          data.product.isAvailable ? "ACTIVE on menu" : "86'D (Sold Out)"
+        }.`
+      );
+    } finally {
+      setBusyProductId(null);
+    }
+  };
+
+  const toggleVeg = async (productId: string, nextIsVeg: boolean) => {
+    setErrorNotice(null);
+    setBusyProductId(productId);
+    try {
+      const res = await fetch("/api/vendor/catalog", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "toggle_veg",
+          productId,
+          isVeg: nextIsVeg,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.product) {
+        setErrorNotice(data.error || "Failed to update Veg/Non-Veg classification.");
+        return;
+      }
+      setProducts((prev) =>
+        prev.map((p) => (p.id === productId ? data.product : p))
+      );
+      setNotice(
+        `${data.product.name} updated to ${
+          data.product.isVeg ? "VEG (Green Dot)" : "NON-VEG (Red Triangle)"
+        }.`
+      );
+    } finally {
+      setBusyProductId(null);
+    }
   };
 
   const deleteDish = async (id: string) => {
-    const res = await fetch(`/api/vendor/products?id=${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
-      setNotice("Dish removed.");
+    setErrorNotice(null);
+    setBusyProductId(id);
+    try {
+      const res = await fetch(`/api/vendor/products?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorNotice(data.error || "Failed to remove dish.");
+        return;
+      }
+      setNotice("Dish removed from your menu.");
       void loadAll();
+    } finally {
+      setBusyProductId(null);
     }
   };
 
   const handleBulkUpload = async () => {
+    setErrorNotice(null);
     const lines = bulkCsv
       .split("\n")
       .map((l) => l.trim())
@@ -205,17 +350,26 @@ export default function VendorProfileSettingsPage() {
           .split(",")
           .map((c) => c.trim());
         if (!rawName || !Number(rawPrice)) return null;
+        const normalizedVeg = (rawVeg || "").toLowerCase();
+        const isVeg = ![
+          "false",
+          "0",
+          "no",
+          "non-veg",
+          "nonveg",
+          "nv",
+        ].includes(normalizedVeg);
         return {
           name: rawName,
           category: rawCat || "Specials",
           price: Number(rawPrice),
           stockCount: Number(rawStock) || 40,
-          isVeg: rawVeg !== "false",
+          isVeg,
         };
       })
       .filter(Boolean);
     if (rows.length === 0) {
-      setNotice("Enter valid CSV lines: name,category,price,stock,isVeg");
+      setErrorNotice("Enter valid CSV lines: name,category,price,stock,isVeg");
       return;
     }
     const res = await fetch("/api/vendor/products", {
@@ -223,17 +377,20 @@ export default function VendorProfileSettingsPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ rows }),
     });
-    if (res.ok) {
-      const data = await res.json();
-      setBulkCsv("");
-      setNotice(`Imported ${data.count} dishes from CSV.`);
-      void loadAll();
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setErrorNotice(data.error || "Failed to import CSV batch.");
+      return;
     }
+    setBulkCsv("");
+    setNotice(`Imported ${data.count} dishes from CSV.`);
+    void loadAll();
   };
 
   const handleCreateCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!cpnCode.trim()) return;
+    setErrorNotice(null);
     const res = await fetch("/api/vendor/coupons", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -243,12 +400,15 @@ export default function VendorProfileSettingsPage() {
         value: Number(cpnValue) || 10,
       }),
     });
-    if (res.ok) {
-      setCpnCode("");
-      setCpnValue("");
-      setNotice("Stall coupon created.");
-      void loadAll();
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setErrorNotice(data.error || "Failed to create coupon.");
+      return;
     }
+    setCpnCode("");
+    setCpnValue("");
+    setNotice("Stall coupon created.");
+    void loadAll();
   };
 
   const handleWithdraw = async (e: React.FormEvent) => {
@@ -280,6 +440,12 @@ export default function VendorProfileSettingsPage() {
         </span>
         <h2 className="font-serif text-3xl font-bold">Profile & Settings</h2>
       </div>
+
+      {errorNotice && (
+        <div className="rounded-[4px] border border-[#C84B31] bg-[#FFFFFF] px-4 py-2.5 text-xs font-semibold text-[#C84B31]">
+          {errorNotice}
+        </div>
+      )}
 
       {notice && (
         <div className="rounded-[4px] border border-[#2D5A43] bg-[#FFFFFF] px-4 py-2.5 text-xs font-semibold text-[#2D5A43]">
@@ -379,19 +545,49 @@ export default function VendorProfileSettingsPage() {
           </div>
         </div>
 
-        <div className="flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => setIsOpen((v) => !v)}
-            className={`mono-num inline-flex items-center gap-1.5 rounded-[4px] border px-3 py-1.5 text-xs font-semibold ${
-              isOpen
-                ? "border-[#2D5A43] text-[#2D5A43]"
-                : "border-[#C84B31] text-[#C84B31]"
-            }`}
-          >
-            <Power className="h-3.5 w-3.5" />
-            <span>{isOpen ? "Accepting Orders" : "Paused"}</span>
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={togglingOpen}
+              onClick={handleQuickToggleOpen}
+              className={`mono-num inline-flex items-center gap-1.5 rounded-[4px] border px-3 py-1.5 text-xs font-semibold disabled:opacity-60 ${
+                isOpen
+                  ? "border-[#2D5A43] bg-[#2D5A43] text-[#FAF8F4]"
+                  : "border-[#C84B31] bg-[#C84B31] text-[#FFFFFF]"
+              }`}
+            >
+              <Power className="h-3.5 w-3.5" />
+              <span>
+                {togglingOpen
+                  ? "Updating..."
+                  : isOpen
+                    ? "Stall OPEN · Accepting Orders"
+                    : "Stall CLOSED · Orders Blocked"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={togglingVegOnly}
+              onClick={handleQuickToggleVegOnly}
+              className={`mono-num inline-flex items-center gap-1.5 rounded-[4px] border px-3 py-1.5 text-xs font-semibold disabled:opacity-60 ${
+                isVegOnly
+                  ? "border-[#2D5A43] bg-[#FAF8F4] text-[#2D5A43]"
+                  : "border-[#1E1B18] bg-[#FAF8F4] text-[#1E1B18]"
+              }`}
+            >
+              <DietMark isVeg={isVegOnly} size="sm" />
+              <span>
+                {togglingVegOnly
+                  ? "Updating..."
+                  : isVegOnly
+                    ? "Pure Veg Stall"
+                    : "Veg & Non-Veg Stall"}
+              </span>
+            </button>
+          </div>
+
           <button
             type="submit"
             className="stamp-btn inline-flex items-center gap-1.5 bg-[#1E1B18] text-[#FAF8F4] px-4 py-2 text-xs font-semibold"
@@ -472,14 +668,37 @@ export default function VendorProfileSettingsPage() {
             )}
           </div>
         </div>
-        <div className="flex items-center justify-between pt-1">
-          <button
-            type="button"
-            onClick={() => setNewIsVeg((v) => !v)}
-            className="rounded-[4px] border border-[#EAE4DA] bg-[#FAF8F4] px-3 py-1.5 text-xs"
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div
+            role="group"
+            aria-label="Dish dietary type"
+            className="inline-flex items-center rounded-[4px] border border-[#1E1B18] overflow-hidden"
           >
-            <DietMark isVeg={newIsVeg} size="sm" showLabel={true} />
-          </button>
+            <button
+              type="button"
+              onClick={() => setNewIsVeg(true)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs mono-num font-semibold transition-colors ${
+                newIsVeg
+                  ? "bg-[#2D5A43] text-[#FAF8F4]"
+                  : "bg-[#FFFFFF] text-[#1E1B18]"
+              }`}
+            >
+              <DietMark isVeg={true} size="sm" />
+              <span>VEG</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setNewIsVeg(false)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs mono-num font-semibold border-l border-[#1E1B18] transition-colors ${
+                !newIsVeg
+                  ? "bg-[#C84B31] text-[#FFFFFF]"
+                  : "bg-[#FFFFFF] text-[#1E1B18]"
+              }`}
+            >
+              <DietMark isVeg={false} size="sm" />
+              <span>NON-VEG</span>
+            </button>
+          </div>
           <button
             type="submit"
             disabled={savingDish}
@@ -498,6 +717,7 @@ export default function VendorProfileSettingsPage() {
               <th className="p-3">Dish</th>
               <th className="p-3">Category</th>
               <th className="p-3">Price</th>
+              <th className="p-3">Veg / Non-Veg</th>
               <th className="p-3">Availability</th>
               <th className="p-3 text-right">Remove</th>
             </tr>
@@ -513,7 +733,6 @@ export default function VendorProfileSettingsPage() {
                       alt={prod.name}
                       size="sm"
                     />
-                    <DietMark isVeg={prod.isVeg} size="sm" />
                     <span className="font-semibold">{prod.name}</span>
                   </div>
                 </td>
@@ -522,8 +741,25 @@ export default function VendorProfileSettingsPage() {
                 <td className="p-3">
                   <button
                     type="button"
+                    disabled={busyProductId === prod.id}
+                    onClick={() => toggleVeg(prod.id, !prod.isVeg)}
+                    title="Click to switch Veg / Non-Veg"
+                    className={`mono-num inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] border text-[11px] font-semibold disabled:opacity-60 ${
+                      prod.isVeg
+                        ? "border-[#2D5A43] bg-[#FAF8F4] text-[#2D5A43]"
+                        : "border-[#C84B31] bg-[#FAF8F4] text-[#C84B31]"
+                    }`}
+                  >
+                    <DietMark isVeg={prod.isVeg} size="sm" />
+                    <span>{prod.isVeg ? "VEG" : "NON-VEG"}</span>
+                  </button>
+                </td>
+                <td className="p-3">
+                  <button
+                    type="button"
+                    disabled={busyProductId === prod.id}
                     onClick={() => toggle86(prod.id, !prod.isAvailable)}
-                    className={`mono-num px-2.5 py-1 rounded-[4px] border text-[11px] font-semibold ${
+                    className={`mono-num px-2.5 py-1 rounded-[4px] border text-[11px] font-semibold disabled:opacity-60 ${
                       prod.isAvailable
                         ? "border-[#2D5A43] text-[#2D5A43]"
                         : "border-[#C84B31] bg-[#C84B31] text-[#FFFFFF]"
@@ -535,9 +771,10 @@ export default function VendorProfileSettingsPage() {
                 <td className="p-3 text-right">
                   <button
                     type="button"
+                    disabled={busyProductId === prod.id}
                     onClick={() => deleteDish(prod.id)}
                     aria-label={`Delete ${prod.name}`}
-                    className="p-1 text-[#6B645C] hover:text-[#C84B31]"
+                    className="p-1 text-[#6B645C] hover:text-[#C84B31] disabled:opacity-60"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>

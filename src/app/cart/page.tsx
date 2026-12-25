@@ -25,10 +25,32 @@ export default function CartPage() {
   const [mounted, setMounted] = useState(false);
   const [sharedTab, setSharedTab] = useState<SharedTabItem[]>([]);
   const [loadingTab, setLoadingTab] = useState(false);
+  const [closedShopIds, setClosedShopIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    if (!mounted) return;
+    fetch(`/api/vendors/options?parkId=${encodeURIComponent(parkId)}`, {
+      cache: "no-store",
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!Array.isArray(d?.shops)) return;
+        const closed = new Set<string>(
+          d.shops
+            .filter(
+              (s: { isOpen?: boolean; verificationStatus?: string }) =>
+                s.isOpen === false || s.verificationStatus === "suspended"
+            )
+            .map((s: { id: string }) => s.id)
+        );
+        setClosedShopIds(closed);
+      })
+      .catch(() => {});
+  }, [mounted, parkId]);
 
   const loadSharedTab = async () => {
     setLoadingTab(true);
@@ -85,6 +107,16 @@ export default function CartPage() {
 
   const shopGroups = mounted ? getItemsByShop() : [];
   const subtotal = mounted ? getSubtotal() : 0;
+  const closedGroups = shopGroups.filter((g) => closedShopIds.has(g.shopId));
+  const hasClosedStalls = closedGroups.length > 0;
+
+  const removeClosedStallItems = () => {
+    for (const item of items) {
+      if (closedShopIds.has(item.shopId)) {
+        removeItem(item.lineKey);
+      }
+    }
+  };
 
   return (
     <div className="min-h-screen bg-[#FAF8F4] text-[#1E1B18] pb-28">
@@ -148,6 +180,26 @@ export default function CartPage() {
             </span>
           </div>
 
+          {hasClosedStalls && (
+            <div className="mt-4 rounded-[4px] border border-[#C84B31] bg-[#FAF8F4] p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs text-[#C84B31]">
+                <span className="font-semibold">
+                  Stall Closed:{" "}
+                  {closedGroups.map((g) => g.shopName).join(", ")}{" "}
+                  {closedGroups.length === 1 ? "is" : "are"} not accepting orders right now.
+                </span>{" "}
+                Remove items from closed stalls to place your remaining order.
+              </div>
+              <button
+                type="button"
+                onClick={removeClosedStallItems}
+                className="mono-num rounded-[4px] bg-[#C84B31] text-[#FFFFFF] px-3 py-1.5 text-xs font-semibold"
+              >
+                Remove Closed Items
+              </button>
+            </div>
+          )}
+
           {!mounted || items.length === 0 ? (
             <div className="py-12 text-center">
               <p className="font-serif text-xl font-semibold text-[#1E1B18]">
@@ -173,9 +225,16 @@ export default function CartPage() {
                 >
                   <div className="flex items-center justify-between mb-3">
                     <div>
-                      <span className="mono-num text-[11px] font-semibold uppercase tracking-wider text-[#C84B31]">
-                        {group.stallNumber}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="mono-num text-[11px] font-semibold uppercase tracking-wider text-[#C84B31]">
+                          {group.stallNumber}
+                        </span>
+                        {closedShopIds.has(group.shopId) && (
+                          <span className="mono-num text-[10px] font-semibold uppercase rounded-[4px] bg-[#C84B31] text-[#FFFFFF] px-1.5 py-0.5">
+                            STALL CLOSED
+                          </span>
+                        )}
+                      </div>
                       <h2 className="font-serif text-xl font-bold text-[#1E1B18]">
                         {group.shopName}
                       </h2>
@@ -269,13 +328,23 @@ export default function CartPage() {
                   </div>
                 </div>
 
-                <Link
-                  href="/checkout"
-                  className="min-h-[48px] stamp-btn inline-flex items-center justify-center gap-2 bg-[#C84B31] text-[#FFFFFF] px-6 text-sm font-semibold"
-                >
-                  <span>Continue to Checkout</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
+                {hasClosedStalls ? (
+                  <button
+                    type="button"
+                    disabled
+                    className="min-h-[48px] rounded-[4px] border border-[#C84B31]/60 bg-[#FAF8F4] px-6 text-xs mono-num font-semibold text-[#C84B31] cursor-not-allowed"
+                  >
+                    Remove Closed Stall Items to Checkout
+                  </button>
+                ) : (
+                  <Link
+                    href="/checkout"
+                    className="min-h-[48px] stamp-btn inline-flex items-center justify-center gap-2 bg-[#C84B31] text-[#FFFFFF] px-6 text-sm font-semibold"
+                  >
+                    <span>Continue to Checkout</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </Link>
+                )}
               </div>
             </div>
           )}

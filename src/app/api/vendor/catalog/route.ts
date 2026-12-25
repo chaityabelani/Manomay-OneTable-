@@ -38,11 +38,15 @@ export async function GET(req: NextRequest) {
 
   const [shops, products, parks] = await Promise.all([
     tenantShopId && auth.session.role === "vendor"
-      ? resolveShopForSession({ ...auth.session, shopId: tenantShopId }).then(
-          (s) => (s ? [s] : [])
+      ? listShops("all", true).then((all) =>
+          all.find((s) => s.id === tenantShopId)
+            ? [all.find((s) => s.id === tenantShopId)!]
+            : resolveShopForSession({ ...auth.session, shopId: tenantShopId }).then(
+                (s) => (s ? [s] : [])
+              )
         )
-      : listShops("all"),
-    listProducts({ shopId: tenantShopId, includeUnavailable: true }),
+      : listShops("all", true),
+    listProducts({ shopId: tenantShopId, includeUnavailable: true, forceFresh: true }),
     listFoodParks(),
   ]);
 
@@ -78,7 +82,10 @@ export async function PATCH(req: NextRequest) {
         body.productId,
         Boolean(body.isAvailable)
       );
-      return NextResponse.json({ product: updated });
+      if (!updated) {
+        return NextResponse.json({ error: "Dish not found" }, { status: 404 });
+      }
+      return NextResponse.json({ ok: true, product: updated });
     }
 
     if (body.action === "toggle_veg" && body.productId) {
@@ -89,7 +96,10 @@ export async function PATCH(req: NextRequest) {
         }
       }
       const updated = await toggleProductVeg(body.productId, Boolean(body.isVeg));
-      return NextResponse.json({ product: updated });
+      if (!updated) {
+        return NextResponse.json({ error: "Dish not found" }, { status: 404 });
+      }
+      return NextResponse.json({ ok: true, product: updated });
     }
 
     if (body.action === "set_rush" && (vendorShopId || body.shopId)) {
@@ -98,7 +108,10 @@ export async function PATCH(req: NextRequest) {
         targetShopId,
         Number(body.rushMinutesOffset ?? 0)
       );
-      return NextResponse.json({ shop: updated });
+      if (!updated) {
+        return NextResponse.json({ error: "Vendor stall not found" }, { status: 404 });
+      }
+      return NextResponse.json({ ok: true, shop: updated });
     }
 
     if (body.action === "set_park" && (vendorShopId || body.shopId) && body.parkId) {
@@ -110,7 +123,7 @@ export async function PATCH(req: NextRequest) {
           { status: 404 }
         );
       }
-      return NextResponse.json({ shop: moved.shop, park: moved.park });
+      return NextResponse.json({ ok: true, shop: moved.shop, park: moved.park });
     }
 
     if (body.action === "update_profile" && (vendorShopId || body.shopId)) {
@@ -124,13 +137,16 @@ export async function PATCH(req: NextRequest) {
         isOpen: typeof body.isOpen === "boolean" ? body.isOpen : undefined,
         isVegOnly: typeof body.isVegOnly === "boolean" ? body.isVegOnly : undefined,
       });
+      if (!updated) {
+        return NextResponse.json({ error: "Vendor stall not found" }, { status: 404 });
+      }
       if (typeof body.parkId === "string" && body.parkId.trim()) {
         const moved = await assignShopToFoodPark(targetShopId, body.parkId.trim());
         if (moved) {
           updated = moved.shop;
         }
       }
-      return NextResponse.json({ shop: updated });
+      return NextResponse.json({ ok: true, shop: updated });
     }
 
     return NextResponse.json({ error: "Unsupported catalog action" }, { status: 400 });

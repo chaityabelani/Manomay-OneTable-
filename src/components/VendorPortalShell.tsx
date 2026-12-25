@@ -102,6 +102,16 @@ export function VendorPortalShell({ shop, parkName, children }: VendorPortalShel
                   {parkName || shop.parkId}
                 </span>
               </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#6B645C]">STALL STATUS</span>
+                <span
+                  className={`font-semibold ${
+                    shop.isOpen ? "text-[#2D5A43]" : "text-[#C84B31]"
+                  }`}
+                >
+                  {shop.isOpen ? "OPEN" : "CLOSED"}
+                </span>
+              </div>
             </div>
 
             <nav aria-label="Vendor portal navigation" className="grid grid-cols-2 lg:grid-cols-1 gap-1.5">

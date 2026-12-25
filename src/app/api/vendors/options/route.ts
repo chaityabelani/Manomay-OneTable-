@@ -3,8 +3,13 @@ import { listFoodParks, listShops } from "@/lib/data-service";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  const [shops, parks] = await Promise.all([listShops("all"), listFoodParks()]);
+export async function GET(req: Request) {
+  const { searchParams } = new URL(req.url);
+  const parkId = searchParams.get("parkId") || "all";
+  const [shops, parks] = await Promise.all([
+    listShops(parkId, true),
+    listFoodParks(),
+  ]);
   const parkMap = new Map(parks.map((p) => [p.id, p]));
 
   return NextResponse.json({
@@ -22,6 +27,9 @@ export async function GET() {
       name: s.name,
       cuisine: s.cuisine,
       slug: s.slug || s.id,
+      isOpen: s.isOpen,
+      isVegOnly: s.isVegOnly,
+      verificationStatus: s.verificationStatus || "verified",
     })),
   });
 }

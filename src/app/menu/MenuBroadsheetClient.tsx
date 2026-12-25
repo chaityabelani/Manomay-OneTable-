@@ -5,9 +5,7 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
-  useTransition,
 } from "react";
 import Link from "next/link";
 import {
@@ -20,7 +18,6 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { searchFoodCourt } from "@/app/actions/search";
 import { DietMark } from "@/components/DietMark";
 import { FoodThumbnail } from "@/components/FoodThumbnail";
 import { ThumbDock } from "@/components/ThumbDock";
@@ -66,20 +63,30 @@ const DishCard = memo(function DishCard({
   onAdd,
   onDecrease,
 }: DishCardProps) {
+  const isClosed = !shop.isOpen;
+
   return (
     <article
       style={{ animationDelay: `${Math.min(index, 6) * 24}ms` }}
-      className="broadsheet-card anim-sizzle-in p-5 flex flex-col justify-between gap-4"
+      className={`broadsheet-card anim-sizzle-in p-5 flex flex-col justify-between gap-4 ${
+        isClosed ? "opacity-75" : ""
+      }`}
     >
       <div>
         <div className="flex items-center justify-between gap-2">
           <span className="mono-num text-[11px] font-medium text-[#6B645C]">
             {shop.stallNumber} · {shop.name}
           </span>
-          <span className="mono-num inline-flex items-center gap-1 text-[11px] text-[#6B645C]">
-            <Clock className="h-3 w-3" />
-            {product.estimatedPrepMinutes + shop.rushMinutesOffset}m
-          </span>
+          {isClosed ? (
+            <span className="mono-num text-[10px] font-semibold uppercase tracking-wider text-[#C84B31] border border-[#C84B31] bg-[#FAF8F4] px-1.5 py-0.5 rounded-[4px]">
+              STALL CLOSED
+            </span>
+          ) : (
+            <span className="mono-num inline-flex items-center gap-1 text-[11px] text-[#6B645C]">
+              <Clock className="h-3 w-3" />
+              {product.estimatedPrepMinutes + shop.rushMinutesOffset}m
+            </span>
+          )}
         </div>
 
         <div className="mt-2.5 flex items-start gap-3">
@@ -105,18 +112,34 @@ const DishCard = memo(function DishCard({
       </div>
 
       <div className="pt-3 ticket-tear flex items-center justify-between gap-3">
-        <div>
+        <div className="flex items-center gap-2">
           <span className="mono-num text-lg font-bold text-[#1E1B18]">
             ₹{product.price}
           </span>
+          <span
+            className={`mono-num text-[10px] font-semibold uppercase ${
+              product.isVeg ? "text-[#2D5A43]" : "text-[#C84B31]"
+            }`}
+          >
+            {product.isVeg ? "VEG" : "NON-VEG"}
+          </span>
           {product.isJainAvailable && (
-            <span className="ml-2 mono-num text-[10px] text-[#2D5A43] font-medium">
-              Jain
+            <span className="mono-num text-[10px] text-[#2D5A43] font-medium">
+              · Jain
             </span>
           )}
         </div>
 
-        {qty === 0 ? (
+        {isClosed ? (
+          <button
+            type="button"
+            disabled
+            aria-label={`${shop.name} is currently closed`}
+            className="min-h-[48px] rounded-[4px] border border-[#C84B31]/50 bg-[#FAF8F4] px-3.5 text-[11px] mono-num font-semibold uppercase text-[#C84B31] cursor-not-allowed"
+          >
+            Stall Closed
+          </button>
+        ) : qty === 0 ? (
           <button
             type="button"
             onClick={() => onAdd(product, shop)}
@@ -192,9 +215,18 @@ export function MenuBroadsheetClient({
     ];
   }, [initialProducts]);
 
-  const [filteredItems, setFilteredItems] = useState<
-    Array<{ product: ProductDTO; shop: ShopDTO }>
-  >(() => {
+  const [tabItemsCount, setTabItemsCount] = useState(
+    initialSession.sharedTab.length
+  );
+  const [syncToSharedTab, setSyncToSharedTab] = useState(false);
+  const [actionAlert, setActionAlert] = useState<string | null>(null);
+
+  const openShopCount = useMemo(
+    () => shops.filter((s) => s.isOpen).length,
+    [shops]
+  );
+
+  const basePairs = useMemo(() => {
     const shopMap = new Map(shops.map((s) => [s.id, s]));
     return initialProducts.map((p) => ({
       product: p,
@@ -207,22 +239,14 @@ export function MenuBroadsheetClient({
           name: "Park Kitchen",
           cuisine: p.category || "Fresh Kitchen",
           tagline: "",
-          isVegOnly: p.isVeg,
+          isVegOnly: false,
           isOpen: true,
           rushMinutesOffset: 0,
           rating: 4.8,
           commissionPct: 8,
         },
     }));
-  });
-  const [isSearching, startTransition] = useTransition();
-  const [tabItemsCount, setTabItemsCount] = useState(
-    initialSession.sharedTab.length
-  );
-  const [syncToSharedTab, setSyncToSharedTab] = useState(false);
-
-  const searchSeqRef = useRef(0);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  }, [initialProducts, shops]);
 
   useEffect(() => {
     setMounted(true);
@@ -235,48 +259,95 @@ export function MenuBroadsheetClient({
   }, [initialSession, setTableContext]);
 
   useEffect(() => {
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-  }, []);
-
-  const runSearch = useCallback(
-    (nextQuery: string, nextVeg: "all" | "veg" | "non-veg") => {
-      const seq = ++searchSeqRef.current;
-      startTransition(async () => {
-        const res = await searchFoodCourt({
-          query: nextQuery,
-          vegFilter: nextVeg,
-          parkId: park.id,
-        });
-        if (seq !== searchSeqRef.current) return;
-        setFilteredItems(res);
-        setSizzleKey((k) => k + 1);
-      });
-    },
-    [park.id]
-  );
+    if (!actionAlert) return;
+    const t = setTimeout(() => setActionAlert(null), 4000);
+    return () => clearTimeout(t);
+  }, [actionAlert]);
 
   const handleQueryChange = (nextVal: string) => {
     setQuery(nextVal);
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      runSearch(nextVal, vegFilter);
-    }, 250);
+    setSizzleKey((k) => k + 1);
   };
 
-  const handleVegToggle = () => {
-    const next = vegFilter === "veg" ? "all" : "veg";
+  const handleSetVegFilter = (next: "all" | "veg" | "non-veg") => {
     setVegFilter(next);
-    runSearch(query, next);
+    setSizzleKey((k) => k + 1);
   };
 
   const visibleItems = useMemo(() => {
-    if (categoryTab === "all") return filteredItems;
-    return filteredItems.filter(
-      ({ product }) => product.category?.trim().toLowerCase() === categoryTab
-    );
-  }, [filteredItems, categoryTab]);
+    const raw = query.trim().toLowerCase();
+    const priceMatch = raw.match(/(?:under|below|less than|<)\s*₹?\s*(\d+)/i);
+    const maxPrice = priceMatch ? Number(priceMatch[1]) : null;
+
+    const prepMatch = raw.match(/(?:under|within|<)\s*(\d+)\s*(?:m|min|mins|minutes)/i);
+    const maxPrep = prepMatch
+      ? Number(prepMatch[1])
+      : raw.includes("quick") || raw.includes("fast")
+        ? 8
+        : null;
+
+    const wantsVeg =
+      vegFilter === "veg" ||
+      (vegFilter === "all" && /\bveg\b/.test(raw) && !/\bnon[-\s]?veg\b/.test(raw));
+    const wantsNonVeg =
+      vegFilter === "non-veg" ||
+      (vegFilter === "all" && /\bnon[-\s]?veg\b/.test(raw));
+    const wantsSpicy = raw.includes("spicy") || raw.includes("teekha");
+    const wantsJain = raw.includes("jain");
+
+    const stopWords = new Set([
+      "under",
+      "below",
+      "less",
+      "than",
+      "within",
+      "veg",
+      "non-veg",
+      "non",
+      "spicy",
+      "teekha",
+      "jain",
+      "quick",
+      "fast",
+      "rs",
+      "inr",
+      "min",
+      "mins",
+      "minutes",
+    ]);
+    const keywords = raw
+      .replace(/₹\s*\d+/g, " ")
+      .replace(/\b\d+\s*(?:m|min|mins|minutes)?\b/g, " ")
+      .split(/\s+/)
+      .map((w) => w.replace(/[^a-z0-9]/g, ""))
+      .filter((w) => w.length > 1 && !stopWords.has(w));
+
+    return basePairs.filter(({ product, shop }) => {
+      if (categoryTab !== "all" && product.category?.trim().toLowerCase() !== categoryTab) {
+        return false;
+      }
+      if (wantsVeg && !product.isVeg) return false;
+      if (wantsNonVeg && product.isVeg) return false;
+      if (maxPrice !== null && product.price > maxPrice) return false;
+      if (maxPrep !== null && product.estimatedPrepMinutes > maxPrep) return false;
+      if (wantsSpicy && product.spiceLevel !== "spicy") return false;
+      if (wantsJain && !product.isJainAvailable) return false;
+      if (keywords.length > 0) {
+        const haystack = [
+          product.name,
+          product.description,
+          product.category,
+          ...(product.tags || []),
+          shop.name,
+          shop.cuisine,
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!keywords.every((kw) => haystack.includes(kw))) return false;
+      }
+      return true;
+    });
+  }, [basePairs, categoryTab, query, vegFilter]);
 
   const qtyByProduct = useMemo(() => {
     const map = new Map<string, { qty: number; lineKey: string }>();
@@ -294,6 +365,12 @@ export function MenuBroadsheetClient({
 
   const handleAdd = useCallback(
     async (product: ProductDTO, shop: ShopDTO) => {
+      if (!shop.isOpen) {
+        setActionAlert(
+          `${shop.name} is currently CLOSED and not accepting new orders.`
+        );
+        return;
+      }
       addItem(product, shop, { dinerName: activeDinerName });
 
       if (syncToSharedTab) {
@@ -361,7 +438,11 @@ export function MenuBroadsheetClient({
             Today’s Kitchens
           </h1>
           <p className="mt-1 text-sm text-[#6B645C]">
-            One tray across {shops.length} active counters. Tap + to add directly.
+            One tray across {openShopCount} open counter{openShopCount === 1 ? "" : "s"}
+            {shops.length - openShopCount > 0
+              ? ` · ${shops.length - openShopCount} currently closed`
+              : ""}
+            . Tap + to add directly.
           </p>
         </div>
 
@@ -378,6 +459,12 @@ export function MenuBroadsheetClient({
         </button>
       </section>
 
+      {actionAlert && (
+        <div className="rounded-[4px] border border-[#C84B31] bg-[#FFFFFF] px-4 py-2.5 text-xs font-semibold text-[#C84B31]">
+          {actionAlert}
+        </div>
+      )}
+
       {/* Active Stalls Strip */}
       <section>
         <div className="flex items-center justify-between mb-3">
@@ -389,7 +476,7 @@ export function MenuBroadsheetClient({
               type="button"
               onClick={() => {
                 setQuery("");
-                runSearch("", vegFilter);
+                setSizzleKey((k) => k + 1);
               }}
               className="mono-num text-xs font-semibold text-[#C84B31] underline"
             >
@@ -416,14 +503,30 @@ export function MenuBroadsheetClient({
               <Link
                 key={shop.id}
                 href={`/vendors/${encodeURIComponent(shop.slug || shop.id)}`}
-                className="broadsheet-card min-w-[210px] md:min-w-0 p-4 flex flex-col justify-between group"
+                className={`broadsheet-card min-w-[210px] md:min-w-0 p-4 flex flex-col justify-between group ${
+                  shop.isOpen ? "" : "opacity-75"
+                }`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="mono-num text-[10px] font-semibold uppercase tracking-wider text-[#C84B31]">
                       {shop.stallNumber}
                     </span>
-                    <DietMark isVeg={shop.isVegOnly} size="sm" />
+                    <div className="flex items-center gap-1.5">
+                      <span
+                        className={`mono-num text-[9px] font-semibold uppercase px-1.5 py-0.5 rounded-[4px] ${
+                          shop.isOpen
+                            ? "bg-[#2D5A43] text-[#FAF8F4]"
+                            : "bg-[#C84B31] text-[#FFFFFF]"
+                        }`}
+                      >
+                        {shop.isOpen ? "OPEN" : "CLOSED"}
+                      </span>
+                      <DietMark
+                        variant={shop.isVegOnly ? "veg" : "mixed"}
+                        size="sm"
+                      />
+                    </div>
                   </div>
                   <h3 className="mt-1.5 font-serif text-lg font-bold text-[#1E1B18] group-hover:text-[#C84B31] transition-colors">
                     {shop.name}
@@ -434,7 +537,9 @@ export function MenuBroadsheetClient({
                 </div>
                 <div className="mt-3 pt-2 ticket-tear flex items-center justify-between mono-num text-[11px] text-[#6B645C]">
                   <span>★ {shop.rating.toFixed(1)}</span>
-                  <span className="text-[#1E1B18] font-medium">Counter →</span>
+                  <span className="text-[#1E1B18] font-medium">
+                    {shop.isOpen ? "Counter →" : "Closed"}
+                  </span>
                 </div>
               </Link>
             ))}
@@ -444,12 +549,22 @@ export function MenuBroadsheetClient({
 
       {/* Content-First Dish Gallery */}
       <section>
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <h2 className="mono-num text-[11px] font-semibold uppercase tracking-widest text-[#6B645C]">
-            PLATES ({visibleItems.length})
+            {vegFilter === "veg"
+              ? `VEGETARIAN PLATES (${visibleItems.length})`
+              : vegFilter === "non-veg"
+                ? `NON-VEGETARIAN PLATES (${visibleItems.length})`
+                : `PLATES (${visibleItems.length})`}
           </h2>
-          {isSearching && (
-            <span className="mono-num text-xs text-[#C84B31]">Updating…</span>
+          {vegFilter !== "all" && (
+            <span
+              className={`mono-num text-[11px] font-semibold ${
+                vegFilter === "veg" ? "text-[#2D5A43]" : "text-[#C84B31]"
+              }`}
+            >
+              {vegFilter === "veg" ? "Pure Veg Filter Active" : "Non-Veg Filter Active"}
+            </span>
           )}
         </div>
 
@@ -458,30 +573,43 @@ export function MenuBroadsheetClient({
             <p className="font-serif text-lg font-semibold text-[#1E1B18]">
               {initialProducts.length === 0
                 ? "No dishes have been added to the menu yet."
-                : "Nothing matched that filter."}
+                : vegFilter === "veg"
+                  ? "No Vegetarian plates match right now."
+                  : vegFilter === "non-veg"
+                    ? "No Non-Vegetarian plates match right now."
+                    : "Nothing matched that filter."}
             </p>
             {initialProducts.length === 0 ? (
               <p className="mt-2 text-xs text-[#6B645C]">
                 Once a vendor adds dishes inside their Vendor Portal, they will appear here live.
               </p>
             ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setCategoryTab("all");
-                  setVegFilter("all");
-                  setQuery("");
-                  runSearch("", "all");
-                }}
-                className="stamp-btn mt-4 min-h-[48px] bg-[#C84B31] text-[#FFFFFF] px-5 text-xs font-semibold"
-              >
-                Show All Plates
-              </button>
+              <div className="mt-2 space-y-3">
+                <p className="text-xs text-[#6B645C]">
+                  {vegFilter === "non-veg"
+                    ? `All ${initialProducts.length} available plate(s) here are currently marked Vegetarian.`
+                    : vegFilter === "veg"
+                      ? `None of the active dishes in this selection are marked Vegetarian.`
+                      : "Try clearing your search or switching food categories."}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCategoryTab("all");
+                    setVegFilter("all");
+                    setQuery("");
+                    setSizzleKey((k) => k + 1);
+                  }}
+                  className="stamp-btn min-h-[48px] bg-[#C84B31] text-[#FFFFFF] px-5 text-xs font-semibold"
+                >
+                  Show All Plates
+                </button>
+              </div>
             )}
           </div>
         ) : (
           <div
-            key={`${sizzleKey}-${categoryTab}`}
+            key={`${sizzleKey}-${vegFilter}-${categoryTab}`}
             className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
           >
             {visibleItems.map(({ product, shop }, idx) => {
@@ -506,18 +634,51 @@ export function MenuBroadsheetClient({
       {/* Thumb-Zone Category & Dietary Rail */}
       <div className="fixed bottom-[64px] inset-x-0 z-30 border-t border-[#EAE4DA] bg-[#FAF8F4]/95 px-3 py-2 sm:px-6">
         <div className="mx-auto max-w-2xl flex items-center gap-2">
-          <button
-            type="button"
-            onClick={handleVegToggle}
-            className={`min-h-[40px] shrink-0 rounded-[4px] border px-2.5 inline-flex items-center gap-1.5 text-xs font-semibold transition-colors ${
-              vegFilter === "veg"
-                ? "border-[#2D5A43] bg-[#2D5A43] text-[#FAF8F4]"
-                : "border-[#EAE4DA] bg-[#FFFFFF] text-[#1E1B18]"
-            }`}
+          <div
+            role="group"
+            aria-label="Dietary filter"
+            className="shrink-0 inline-flex items-center rounded-[4px] border border-[#1E1B18] overflow-hidden"
           >
-            <DietMark isVeg={true} size="sm" />
-            <span>Veg</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => handleSetVegFilter("all")}
+              className={`min-h-[40px] px-2.5 text-xs font-semibold transition-colors ${
+                vegFilter === "all"
+                  ? "bg-[#1E1B18] text-[#FAF8F4]"
+                  : "bg-[#FFFFFF] text-[#1E1B18]"
+              }`}
+            >
+              All
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                handleSetVegFilter(vegFilter === "veg" ? "all" : "veg")
+              }
+              className={`min-h-[40px] px-2.5 inline-flex items-center gap-1 text-xs font-semibold border-l border-[#1E1B18] transition-colors ${
+                vegFilter === "veg"
+                  ? "bg-[#2D5A43] text-[#FAF8F4]"
+                  : "bg-[#FFFFFF] text-[#1E1B18]"
+              }`}
+            >
+              <DietMark isVeg={true} size="sm" />
+              <span>Veg</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                handleSetVegFilter(vegFilter === "non-veg" ? "all" : "non-veg")
+              }
+              className={`min-h-[40px] px-2.5 inline-flex items-center gap-1 text-xs font-semibold border-l border-[#1E1B18] transition-colors ${
+                vegFilter === "non-veg"
+                  ? "bg-[#C84B31] text-[#FFFFFF]"
+                  : "bg-[#FFFFFF] text-[#1E1B18]"
+              }`}
+            >
+              <DietMark isVeg={false} size="sm" />
+              <span>Non-Veg</span>
+            </button>
+          </div>
 
           <div className="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {categoryTabs.map((cat) => {
@@ -603,7 +764,7 @@ export function MenuBroadsheetClient({
                   type="button"
                   onClick={() => {
                     setQuery(preset);
-                    runSearch(preset, vegFilter);
+                    setSizzleKey((k) => k + 1);
                     setSearchSheetOpen(false);
                   }}
                   className="min-h-[40px] mono-num text-xs px-3 rounded-[4px] border border-[#EAE4DA] bg-[#FFFFFF] hover:border-[#1E1B18]"

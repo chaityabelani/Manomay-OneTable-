@@ -18,7 +18,7 @@ import type {
 export const STATE_BUCKET = "manomay-state";
 export const DISH_IMAGES_BUCKET = "dish-images";
 
-const CACHE_TTL_MS = 15_000;
+const CACHE_TTL_MS = 2_000;
 
 export interface PersistedCatalog {
   shops: ShopDTO[];

@@ -54,6 +54,10 @@ export async function createOrder(
     return { ok: true, group };
   } catch (err) {
     console.error("[createOrder] Error:", err);
-    return { ok: false, error: "Unable to dispatch split KOTs. Please retry." };
+    const message =
+      err instanceof Error && err.message
+        ? err.message
+        : "Unable to dispatch split KOTs. Please retry.";
+    return { ok: false, error: message };
   }
 }

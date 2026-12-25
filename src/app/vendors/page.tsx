@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 };
 
 export default async function VendorsDirectoryPage() {
-  const shops = await listShops();
+  const shops = await listShops("all", true);
 
   return (
     <div className="min-h-screen bg-[#FAF8F4] text-[#1E1B18]">
@@ -56,7 +56,19 @@ export default async function VendorsDirectoryPage() {
                       {shop.stallNumber}
                     </span>
                     <div className="flex items-center gap-2">
-                      <DietMark isVeg={shop.isVegOnly} size="sm" />
+                      <span
+                        className={`mono-num rounded-[4px] px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                          shop.isOpen
+                            ? "bg-[#2D5A43] text-[#FAF8F4]"
+                            : "bg-[#C84B31] text-[#FFFFFF]"
+                        }`}
+                      >
+                        {shop.isOpen ? "OPEN" : "CLOSED"}
+                      </span>
+                      <DietMark
+                        variant={shop.isVegOnly ? "veg" : "mixed"}
+                        size="sm"
+                      />
                       <span className="mono-num inline-flex items-center gap-1 text-xs font-semibold">
                         <Star className="h-3.5 w-3.5 text-[#C98A1C] fill-[#C98A1C]" />
                         {shop.rating.toFixed(1)}

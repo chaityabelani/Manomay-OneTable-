@@ -23,6 +23,7 @@ export default function CheckoutPage() {
     setSettlementMode,
     getItemsByShop,
     getSubtotal,
+    removeItem,
     clearCart,
     setLastOrder,
   } = useCartStore();
@@ -30,13 +31,46 @@ export default function CheckoutPage() {
   const [mounted, setMounted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [upiId, setUpiId] = useState("");
+  const [closedShopIds, setClosedShopIds] = useState<Set<string>>(new Set());
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
+  useEffect(() => {
+    if (!mounted) return;
+    fetch(`/api/vendors/options?parkId=${encodeURIComponent(parkId)}`, {
+      cache: "no-store",
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!Array.isArray(d?.shops)) return;
+        const closed = new Set<string>(
+          d.shops
+            .filter(
+              (s: { isOpen?: boolean; verificationStatus?: string }) =>
+                s.isOpen === false || s.verificationStatus === "suspended"
+            )
+            .map((s: { id: string }) => s.id)
+        );
+        setClosedShopIds(closed);
+      })
+      .catch(() => {});
+  }, [mounted, parkId]);
+
   const shopGroups = mounted ? getItemsByShop() : [];
+  const closedGroups = shopGroups.filter((g) => closedShopIds.has(g.shopId));
+  const hasClosedStalls = closedGroups.length > 0;
+
+  const removeClosedStallItems = () => {
+    for (const item of items) {
+      if (closedShopIds.has(item.shopId)) {
+        removeItem(item.lineKey);
+      }
+    }
+    setError(null);
+  };
   const subtotal = mounted ? getSubtotal() : 0;
   const gstAmount = Math.round(subtotal * 0.05);
   const platformFee = subtotal > 0 ? Math.max(2, Math.round(subtotal * 0.025)) : 0;
@@ -57,6 +91,14 @@ export default function CheckoutPage() {
   }, [items]);
 
   const handleConfirmAndPay = () => {
+    if (hasClosedStalls) {
+      setError(
+        `Order blocked: ${closedGroups.map((g) => g.shopName).join(", ")} ${
+          closedGroups.length === 1 ? "is" : "are"
+        } currently CLOSED. Remove closed-stall items before paying.`
+      );
+      return;
+    }
     setError(null);
     startTransition(async () => {
       const res = await createOrder({
@@ -293,8 +335,27 @@ export default function CheckoutPage() {
               </div>
             </section>
 
+            {hasClosedStalls && (
+              <div className="rounded-[4px] border border-[#C84B31] bg-[#FFFFFF] p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs font-semibold text-[#C84B31]">
+                  Order blocked:{" "}
+                  {closedGroups.map((g) => g.shopName).join(", ")}{" "}
+                  {closedGroups.length === 1 ? "is" : "are"} currently CLOSED and not accepting orders.
+                </div>
+                <button
+                  type="button"
+                  onClick={removeClosedStallItems}
+                  className="mono-num rounded-[4px] bg-[#C84B31] text-[#FFFFFF] px-3 py-1.5 text-xs font-semibold"
+                >
+                  Remove Closed Items
+                </button>
+              </div>
+            )}
+
             {error && (
-              <p className="text-xs font-semibold text-[#C84B31]">{error}</p>
+              <div className="rounded-[4px] border border-[#C84B31] bg-[#FFFFFF] p-3.5 text-xs font-semibold text-[#C84B31]">
+                {error}
+              </div>
             )}
           </div>
         )}
@@ -307,7 +368,7 @@ export default function CheckoutPage() {
             <SlideToPay
               amount={grandTotal}
               stallCount={shopGroups.length}
-              disabled={isPending}
+              disabled={isPending || hasClosedStalls}
               onConfirm={handleConfirmAndPay}
             />
           </div>

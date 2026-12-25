@@ -15,10 +15,16 @@ interface ProductGridProps {
 
 export function ProductGrid({ shop, products }: ProductGridProps) {
   const { items, addItem, updateQuantity, activeDinerName } = useCartStore();
-  const [vegOnly, setVegOnly] = useState(false);
+  const [dietFilter, setDietFilter] = useState<"all" | "veg" | "non-veg">("all");
   const [selectedModifiers, setSelectedModifiers] = useState<Record<string, string>>({});
+  const [closedAlert, setClosedAlert] = useState<string | null>(null);
 
-  const visible = products.filter((p) => (vegOnly ? p.isVeg : true));
+  const isClosed = !shop.isOpen;
+  const visible = products.filter((p) => {
+    if (dietFilter === "veg") return p.isVeg;
+    if (dietFilter === "non-veg") return !p.isVeg;
+    return true;
+  });
 
   const qtyByProduct = useMemo(() => {
     const map = new Map<string, { qty: number; lineKey: string }>();
@@ -41,6 +47,12 @@ export function ProductGrid({ shop, products }: ProductGridProps) {
   };
 
   const handleAdd = (product: ProductDTO) => {
+    if (isClosed) {
+      setClosedAlert(
+        `${shop.name} is currently CLOSED and not accepting orders.`
+      );
+      return;
+    }
     const chosenMods = (product.modifiers || [])
       .map((m) => {
         const val = selectedModifiers[`${product.id}::${m.name}`] || m.options[0];
@@ -57,24 +69,77 @@ export function ProductGrid({ shop, products }: ProductGridProps) {
 
   return (
     <div className="space-y-6 pb-28">
+      {isClosed && (
+        <div className="rounded-[4px] border border-[#C84B31] bg-[#FFFFFF] px-4 py-3 text-xs font-semibold text-[#C84B31]">
+          STALL CLOSED — {shop.name} is currently paused and not accepting new orders.
+        </div>
+      )}
+
+      {closedAlert && (
+        <div className="rounded-[4px] border border-[#C84B31] bg-[#FAF8F4] px-4 py-2 text-xs font-semibold text-[#C84B31]">
+          {closedAlert}
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EAE4DA] pb-3">
         <div className="mono-num text-xs text-[#6B645C]">
           SHOWING {visible.length} OF {products.length} PLATES
+          {dietFilter !== "all"
+            ? ` (${dietFilter === "veg" ? "VEG ONLY" : "NON-VEG ONLY"})`
+            : ""}
         </div>
-        <button
-          type="button"
-          onClick={() => setVegOnly((v) => !v)}
-          className={`min-h-[44px] mono-num inline-flex items-center gap-1.5 rounded-[4px] border px-3.5 text-xs font-medium ${
-            vegOnly
-              ? "border-[#2D5A43] bg-[#2D5A43] text-[#FAF8F4]"
-              : "border-[#1E1B18] bg-[#FFFFFF] text-[#1E1B18]"
-          }`}
+        <div
+          role="group"
+          aria-label="Filter stall menu by Veg or Non-Veg"
+          className="inline-flex items-center rounded-[4px] border border-[#1E1B18] overflow-hidden"
         >
-          <DietMark isVeg={true} size="sm" />
-          <span>VEG ONLY</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => setDietFilter("all")}
+            className={`min-h-[40px] mono-num px-3 text-xs font-semibold ${
+              dietFilter === "all"
+                ? "bg-[#1E1B18] text-[#FAF8F4]"
+                : "bg-[#FFFFFF] text-[#1E1B18]"
+            }`}
+          >
+            ALL
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setDietFilter((d) => (d === "veg" ? "all" : "veg"))
+            }
+            className={`min-h-[40px] mono-num inline-flex items-center gap-1.5 px-3 text-xs font-semibold border-l border-[#1E1B18] ${
+              dietFilter === "veg"
+                ? "bg-[#2D5A43] text-[#FAF8F4]"
+                : "bg-[#FFFFFF] text-[#1E1B18]"
+            }`}
+          >
+            <DietMark isVeg={true} size="sm" />
+            <span>VEG</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setDietFilter((d) => (d === "non-veg" ? "all" : "non-veg"))
+            }
+            className={`min-h-[40px] mono-num inline-flex items-center gap-1.5 px-3 text-xs font-semibold border-l border-[#1E1B18] ${
+              dietFilter === "non-veg"
+                ? "bg-[#C84B31] text-[#FFFFFF]"
+                : "bg-[#FFFFFF] text-[#1E1B18]"
+            }`}
+          >
+            <DietMark isVeg={false} size="sm" />
+            <span>NON-VEG</span>
+          </button>
+        </div>
       </div>
 
+      {visible.length === 0 ? (
+        <div className="broadsheet-card p-8 text-center text-xs text-[#6B645C]">
+          No {dietFilter === "veg" ? "Vegetarian" : dietFilter === "non-veg" ? "Non-Vegetarian" : ""} dishes listed on this counter right now.
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {visible.map((product, idx) => {
           const is86d = !product.isAvailable;
@@ -156,11 +221,28 @@ export function ProductGrid({ shop, products }: ProductGridProps) {
               </div>
 
               <div className="mt-4 pt-3 ticket-tear flex items-center justify-between">
-                <span className="mono-num text-lg font-bold text-[#1E1B18]">
-                  ₹{product.price}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="mono-num text-lg font-bold text-[#1E1B18]">
+                    ₹{product.price}
+                  </span>
+                  <span
+                    className={`mono-num text-[10px] font-semibold uppercase ${
+                      product.isVeg ? "text-[#2D5A43]" : "text-[#C84B31]"
+                    }`}
+                  >
+                    {product.isVeg ? "VEG" : "NON-VEG"}
+                  </span>
+                </div>
 
-                {is86d ? (
+                {isClosed ? (
+                  <button
+                    type="button"
+                    disabled
+                    className="min-h-[44px] rounded-[4px] border border-[#C84B31]/60 bg-[#FAF8F4] px-3 mono-num text-xs font-semibold uppercase text-[#C84B31] cursor-not-allowed"
+                  >
+                    STALL CLOSED
+                  </button>
+                ) : is86d ? (
                   <span className="mono-num text-xs font-semibold uppercase tracking-wider text-[#C84B31] border border-[#C84B31] px-2.5 py-1 rounded-[4px]">
                     86’D · SOLD OUT
                   </span>
@@ -199,6 +281,7 @@ export function ProductGrid({ shop, products }: ProductGridProps) {
           );
         })}
       </div>
+      )}
 
       <ThumbDock />
     </div>

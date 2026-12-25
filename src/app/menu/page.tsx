@@ -21,9 +21,9 @@ export default async function MenuPage({ searchParams }: MenuPageProps) {
   const token = typeof sp.token === "string" ? sp.token : undefined;
 
   const [park, shops, products, session] = await Promise.all([
-    getFoodPark(parkId),
-    listShops(parkId),
-    listProducts({ parkId, includeUnavailable: false }),
+    getFoodPark(parkId, true),
+    listShops(parkId, true),
+    listProducts({ parkId, includeUnavailable: false, forceFresh: true }),
     resolveOrCreateTableSession({ parkId, table, token }),
   ]);
 

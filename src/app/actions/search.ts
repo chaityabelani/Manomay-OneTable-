@@ -17,8 +17,8 @@ export async function searchFoodCourt(params: {
   parkId?: string;
 }): Promise<SearchResultItem[]> {
   const [shops, products] = await Promise.all([
-    listShops(params.parkId),
-    listProducts({ parkId: params.parkId, includeUnavailable: false }),
+    listShops(params.parkId, true),
+    listProducts({ parkId: params.parkId, includeUnavailable: false, forceFresh: true }),
   ]);
 
   const shopMap = new Map(shops.map((s) => [s.id, s]));
@@ -39,11 +39,14 @@ export async function searchFoodCourt(params: {
     maxPrep = 8;
   }
 
+  // Explicit dietary filter button takes precedence over keyword inference so both cannot conflict
+  const explicitFilter = params.vegFilter ?? "all";
   const wantsVeg =
-    params.vegFilter === "veg" ||
-    (/\bveg\b/.test(raw) && !/\bnon[-\s]?veg\b/.test(raw));
+    explicitFilter === "veg" ||
+    (explicitFilter === "all" && /\bveg\b/.test(raw) && !/\bnon[-\s]?veg\b/.test(raw));
   const wantsNonVeg =
-    params.vegFilter === "non-veg" || /\bnon[-\s]?veg\b/.test(raw);
+    explicitFilter === "non-veg" ||
+    (explicitFilter === "all" && /\bnon[-\s]?veg\b/.test(raw));
   const wantsSpicy = raw.includes("spicy") || raw.includes("teekha");
   const wantsJain = raw.includes("jain");
 

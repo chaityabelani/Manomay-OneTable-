@@ -132,6 +132,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ group }, { status: 201 });
   } catch (err) {
     console.error("[POST /api/orders]", err);
-    return NextResponse.json({ error: "Failed to create order" }, { status: 500 });
+    const message =
+      err instanceof Error && err.message ? err.message : "Failed to create order";
+    const status = message.startsWith("Order blocked:") ? 409 : 500;
+    return NextResponse.json({ error: message }, { status });
   }
 }
