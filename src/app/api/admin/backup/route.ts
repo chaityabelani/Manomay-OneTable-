@@ -14,6 +14,12 @@ export async function GET() {
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
+  if (!auth.session.isOwner) {
+    return NextResponse.json(
+      { error: "Forbidden: Global Owner privileges required for database backups." },
+      { status: 403 }
+    );
+  }
 
   const snapshot = await exportDatabaseSnapshot(auth.session.name);
   const filename = `manomay-backup-${new Date().toISOString().slice(0, 10)}.json`;
@@ -42,6 +48,12 @@ export async function POST(req: NextRequest) {
   const auth = await requireRole(["super-admin"]);
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+  if (!auth.session.isOwner) {
+    return NextResponse.json(
+      { error: "Forbidden: Global Owner privileges required to restore production backups." },
+      { status: 403 }
+    );
   }
 
   const body = await req.json();

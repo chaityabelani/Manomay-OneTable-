@@ -1,17 +1,24 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import * as XLSX from "xlsx";
 import { requireRole } from "@/lib/auth";
 import { listOrders, listShops } from "@/lib/data-service";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const auth = await requireRole(["super-admin"]);
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  const [orders, shops] = await Promise.all([listOrders(), listShops()]);
+  const isOwner = Boolean(auth.session.isOwner);
+  const requestedParkId = req.nextUrl.searchParams.get("parkId") || undefined;
+  const scopedParkId = isOwner ? requestedParkId : auth.session.assignedParkId;
+
+  const [orders, shops] = await Promise.all([
+    listOrders({ parkId: scopedParkId }),
+    listShops(scopedParkId),
+  ]);
   const shopMap = new Map(shops.map((s) => [s.id, s]));
 
   const rows = orders.map((ord) => {

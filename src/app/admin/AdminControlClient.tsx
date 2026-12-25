@@ -18,6 +18,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Store,
+  Trash2,
   Upload,
   UserPlus,
   Users,
@@ -275,6 +276,34 @@ export function AdminControlClient({
         setActivePark(d.park);
       }
       setNotice(`Updated Food Park "${d.park?.name}".`);
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleDeletePark = async (parkId: string) => {
+    if (!isOwner) return;
+    setErrorNotice(null);
+    setBusyAction(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete_park", parkId }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorNotice(d.error || "Failed to delete Food Park.");
+        return;
+      }
+      if (Array.isArray(d.parks)) {
+        setParks(d.parks);
+        if (activePark.id === parkId && d.parks[0]) {
+          await loadAdmin(d.parks[0].id);
+        }
+      }
+      if (Array.isArray(d.parkAdmins)) setParkAdmins(d.parkAdmins);
+      setNotice("Food Park deleted and assigned park admins disabled.");
     } finally {
       setBusyAction(false);
     }
@@ -705,10 +734,14 @@ export function AdminControlClient({
               { id: "tables", label: `Tables & Direct QR (${tableLinks.length})`, icon: QrCode },
               { id: "analytics", label: "Analytics & Insights", icon: BarChart3 },
               { id: "verification", label: `Vendor Verification (${shops.length})`, icon: Store },
-              { id: "users", label: `User Directory (${users.length})`, icon: Users },
+              ...(isOwner
+                ? [{ id: "users", label: `User Directory (${users.length})`, icon: Users }]
+                : []),
               { id: "transactions", label: `Transactions (${orders.length})`, icon: Download },
               { id: "moderation", label: `Moderation (${flaggedCount} flagged)`, icon: ShieldAlert },
-              { id: "system", label: "Settings & Backups", icon: Database },
+              ...(isOwner
+                ? [{ id: "system", label: "Settings & Backups", icon: Database }]
+                : []),
             ].map((item) => {
               const Icon = item.icon;
               const active = tab === item.id;
@@ -741,11 +774,11 @@ export function AdminControlClient({
               <span>{refreshing ? "Refreshing…" : "Refresh Live Data"}</span>
             </button>
             <a
-              href="/api/admin/export"
+              href={isOwner ? "/api/admin/export" : `/api/admin/export?parkId=${encodeURIComponent(activePark.id)}`}
               className="stamp-btn w-full inline-flex items-center justify-center gap-1.5 bg-[#1E1B18] text-[#FAF8F4] py-2 text-xs font-semibold"
             >
               <Download className="h-3.5 w-3.5" />
-              <span>Site-Wide Metrics (.XLSX)</span>
+              <span>{isOwner ? "Global Metrics (.XLSX)" : "Park Metrics (.XLSX)"}</span>
             </a>
           </div>
         </div>
@@ -1048,15 +1081,28 @@ export function AdminControlClient({
                           />
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        disabled={busyAction}
-                        onClick={() => handleUpdatePark(p.id)}
-                        className="stamp-btn inline-flex items-center gap-1.5 bg-[#1E1B18] text-[#FAF8F4] px-3.5 py-1.5 text-xs font-semibold disabled:opacity-60"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        <span>Save Food Park Details</span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={busyAction}
+                          onClick={() => handleUpdatePark(p.id)}
+                          className="stamp-btn inline-flex items-center gap-1.5 bg-[#1E1B18] text-[#FAF8F4] px-3.5 py-1.5 text-xs font-semibold disabled:opacity-60"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          <span>Save Food Park Details</span>
+                        </button>
+                        {p.id !== "park-indiranagar-01" && (
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={() => handleDeletePark(p.id)}
+                            className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#C84B31] bg-[#FFFFFF] px-3 py-1.5 text-xs font-semibold text-[#C84B31] hover:bg-[#C84B31] hover:text-[#FFFFFF] transition-colors disabled:opacity-60"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>Delete Park</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}

@@ -60,6 +60,7 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
   const required = searchParams.get("required") as UserRole | null;
   const denied = searchParams.get("denied");
   const nextPath = searchParams.get("next");
+  const authError = searchParams.get("error");
 
   const [selectedRole, setSelectedRole] = useState<UserRole>(
     initialRole && ROLE_CONFIG[initialRole]
@@ -189,7 +190,16 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
               </div>
             )}
 
-            {!denied && nextPath && (
+            {!denied && authError === "unauthorized" && (
+              <div className="mt-5 rounded-[4px] border border-[#C84B31] bg-[#FFFFFF] p-3.5 text-xs text-[#C84B31]">
+                Unauthorized access blocked. Verify your{" "}
+                <strong className="mono-num">Global Owner</strong> or{" "}
+                <strong className="mono-num">Food Park Admin</strong> credentials to open{" "}
+                <strong className="mono-num">{nextPath || "/admin"}</strong>.
+              </div>
+            )}
+
+            {!denied && !authError && nextPath && (
               <div className="mt-5 rounded-[4px] border border-[#C98A1C] bg-[#FFFFFF] p-3.5 text-xs text-[#1E1B18]">
                 Authentication required to open{" "}
                 <strong className="mono-num text-[#C84B31]">{nextPath}</strong>.

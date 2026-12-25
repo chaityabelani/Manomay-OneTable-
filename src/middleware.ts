@@ -103,6 +103,9 @@ export async function middleware(req: NextRequest) {
     if (targetRole) {
       loginUrl.searchParams.set("required", targetRole);
     }
+    if (pathname.startsWith("/admin")) {
+      loginUrl.searchParams.set("error", "unauthorized");
+    }
     return NextResponse.redirect(loginUrl);
   }
 

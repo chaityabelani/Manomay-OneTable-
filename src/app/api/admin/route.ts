@@ -13,6 +13,7 @@ import {
   addParkTables,
   createFoodPark,
   createParkAdmin,
+  deleteFoodPark,
   getPlatformSettings,
   listAllUsers,
   listAuditLogs,
@@ -64,10 +65,10 @@ export async function GET(req: NextRequest) {
     getFoodPark(targetParkId),
     listShops(targetParkId),
     listProducts({ parkId: targetParkId, includeUnavailable: true }),
-    listAllUsers(),
+    isOwner ? listAllUsers() : Promise.resolve([]),
     listOrders({ parkId: targetParkId }),
     listReviews(true),
-    listPayoutRequests("all"),
+    isOwner ? listPayoutRequests("all") : Promise.resolve([]),
     getPlatformSettings(),
     listAuditLogs(),
     listParkTables(targetParkId),
@@ -75,6 +76,11 @@ export async function GET(req: NextRequest) {
   ]);
 
   const scopedReviews = reviews.filter((r) => !r.parkId || r.parkId === targetParkId);
+  const scopedAuditLogs = isOwner
+    ? auditLogs
+    : auditLogs.filter(
+        (l) => l.targetId.includes(targetParkId) || l.actorName === auth.session.name
+      );
 
   return NextResponse.json({
     isOwner,
@@ -89,7 +95,7 @@ export async function GET(req: NextRequest) {
     reviews: scopedReviews,
     payouts,
     settings,
-    auditLogs,
+    auditLogs: scopedAuditLogs,
     tables,
     signedTableLinks: buildSignedTableQrLinks(park.id, tables),
   });
@@ -144,6 +150,10 @@ const AdminActionSchema = z.discriminatedUnion("action", [
     address: z.string().min(3).max(200).optional(),
   }),
   z.object({
+    action: z.literal("delete_park"),
+    parkId: z.string().min(1),
+  }),
+  z.object({
     action: z.literal("create_park_admin"),
     name: z.string().min(2).max(80),
     email: z.string().trim().email(),
@@ -176,18 +186,21 @@ export async function PATCH(req: NextRequest) {
 
   const data = parsed.data;
 
-  // Owner-only governance actions: creating/renaming food parks & assigning park admins
+  // Owner-only governance actions: parks, park admins, global settings, and user bans
   if (
     data.action === "create_park" ||
+    data.action === "delete_park" ||
     data.action === "update_park" ||
     data.action === "create_park_admin" ||
-    data.action === "toggle_park_admin"
+    data.action === "toggle_park_admin" ||
+    data.action === "update_settings" ||
+    data.action === "toggle_ban"
   ) {
     if (!isOwner) {
       return NextResponse.json(
         {
           error:
-            "Forbidden: Only the Manomay Owner has permission to manage Food Parks and Park Admins.",
+            "Forbidden: Global Owner privileges required for this action.",
         },
         { status: 403 }
       );
@@ -220,6 +233,15 @@ export async function PATCH(req: NextRequest) {
     }
     const [parks, parkAdmins] = await Promise.all([listFoodParks(), listParkAdmins()]);
     return NextResponse.json({ park, parks, parkAdmins });
+  }
+
+  if (data.action === "delete_park") {
+    const res = await deleteFoodPark(data.parkId, auth.session.name);
+    if (!res.ok) {
+      return NextResponse.json({ error: res.error }, { status: res.status });
+    }
+    const parkAdmins = await listParkAdmins();
+    return NextResponse.json({ parks: res.parks, parkAdmins });
   }
 
   if (data.action === "create_park_admin") {

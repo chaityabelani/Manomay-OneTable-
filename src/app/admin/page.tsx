@@ -1,4 +1,5 @@
 import React from "react";
+import { redirect } from "next/navigation";
 import { BroadsheetHeader } from "@/components/BroadsheetHeader";
 import { AdminControlClient } from "@/app/admin/AdminControlClient";
 import { getCurrentSession } from "@/lib/auth";
@@ -34,13 +35,21 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
     listFoodParks(),
   ]);
 
-  const isOwner = Boolean(session?.isOwner);
+  if (!session || session.role !== "super-admin") {
+    redirect("/login/admin?error=unauthorized&next=/admin");
+  }
+
+  const isOwner = Boolean(session.isOwner);
+  if (!isOwner && !session.assignedParkId) {
+    redirect("/login/admin?error=unauthorized&next=/admin");
+  }
+
   const requestedParkId = typeof sp.park === "string" ? sp.park : undefined;
   const activeParkId = isOwner
     ? allParks.find((p) => p.id === requestedParkId)?.id ||
       allParks[0]?.id ||
       DEFAULT_PARK_ID
-    : session?.assignedParkId || DEFAULT_PARK_ID;
+    : session.assignedParkId!;
 
   const [
     park,
@@ -58,15 +67,21 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
     getFoodPark(activeParkId),
     listShops(activeParkId),
     listProducts({ parkId: activeParkId, includeUnavailable: true }),
-    listAllUsers(),
+    isOwner ? listAllUsers() : Promise.resolve([]),
     listOrders({ parkId: activeParkId }),
     listReviews(true),
-    listPayoutRequests("all"),
+    isOwner ? listPayoutRequests("all") : Promise.resolve([]),
     getPlatformSettings(),
     listAuditLogs(),
     listParkTables(activeParkId),
     isOwner ? listParkAdmins() : Promise.resolve([]),
   ]);
+
+  const scopedAuditLogs = isOwner
+    ? auditLogs
+    : auditLogs.filter(
+        (l) => l.targetId.includes(activeParkId) || l.actorName === session.name
+      );
 
   const signedTableLinks = buildSignedTableQrLinks(park.id, tables);
 
@@ -85,7 +100,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
         initialReviews={reviews.filter((r) => !r.parkId || r.parkId === activeParkId)}
         initialPayouts={payouts}
         initialSettings={settings}
-        initialAuditLogs={auditLogs}
+        initialAuditLogs={scopedAuditLogs}
         signedTableLinks={signedTableLinks}
       />
     </div>

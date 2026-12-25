@@ -1218,6 +1218,51 @@ export async function updateFoodPark(
   return { ...park };
 }
 
+export async function deleteFoodPark(
+  parkId: string,
+  actorName: string
+): Promise<{ ok: true; parks: FoodParkDTO[] } | { ok: false; status: number; error: string }> {
+  if (parkId === DEFAULT_PARK_ID) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Cannot delete the primary flagship Food Park.",
+    };
+  }
+
+  await hydrateAdminFromStorage(true);
+  const mem = getMemoryStore();
+  const target = mem.parks.find((p) => p.id === parkId);
+  if (!target) {
+    return { ok: false, status: 404, error: "Food Park not found." };
+  }
+  if (mem.parks.length <= 1) {
+    return {
+      ok: false,
+      status: 400,
+      error: "At least one Food Park must remain active.",
+    };
+  }
+
+  mem.parks = mem.parks.filter((p) => p.id !== parkId);
+  delete mem.tablesByPark[parkId];
+  for (const admin of mem.parkAdmins) {
+    if (admin.parkId === parkId) {
+      admin.active = false;
+    }
+  }
+  await persistAdminToStorage();
+  await appendAuditLog({
+    actorRole: "super-admin",
+    actorName,
+    action: "FOOD_PARK_DELETED",
+    targetId: parkId,
+    details: `Deleted Food Park "${target.name}" and disabled assigned park admins`,
+  });
+
+  return { ok: true, parks: mem.parks.map((p) => ({ ...p })) };
+}
+
 export async function listParkAdmins(): Promise<PublicParkAdminDTO[]> {
   await hydrateAdminFromStorage();
   return getMemoryStore().parkAdmins.map(({ passwordHash: _hash, ...rest }) => rest);
