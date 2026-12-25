@@ -510,7 +510,10 @@ export async function listFoodParks(): Promise<FoodParkDTO[]> {
   }));
 }
 
-export async function getFoodPark(parkId = DEFAULT_PARK_ID): Promise<FoodParkDTO> {
+export async function getFoodPark(
+  parkId = DEFAULT_PARK_ID,
+  forceFresh = false
+): Promise<FoodParkDTO> {
   const pool = await ensureSupabasePool();
   if (pool) {
     const { rows } = await pool.query("SELECT * FROM food_parks WHERE id = $1 LIMIT 1", [
@@ -518,7 +521,7 @@ export async function getFoodPark(parkId = DEFAULT_PARK_ID): Promise<FoodParkDTO
     ]);
     if (rows[0]) return { ...rowToPark(rows[0]), tvBoardEnabled: true };
   }
-  await hydrateAdminFromStorage();
+  await hydrateAdminFromStorage(forceFresh);
   const mem = getMemoryStore();
   const park = mem.parks.find((p) => p.id === parkId) ?? mem.parks[0];
   return {

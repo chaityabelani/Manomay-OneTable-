@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
   const session = await getCurrentSession(scope);
   const sb = resolveSupabaseAuthConfig();
   const targetParkId = session?.assignedParkId || session?.parkId;
-  const park = await getFoodPark(targetParkId).catch(() => null);
+  const park = await getFoodPark(targetParkId, true).catch(() => null);
   return NextResponse.json({
     session,
     tvBoardEnabled: park ? park.tvBoardEnabled !== false : true,

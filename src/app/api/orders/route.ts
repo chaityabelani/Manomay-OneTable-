@@ -53,7 +53,7 @@ export async function GET(req: NextRequest) {
     listOrders({ parkId, shopId, tableNumber }),
     listRecentNotifications(tableNumber, parkId),
     ensureSupabasePool(),
-    getFoodPark(parkId),
+    getFoodPark(parkId, Boolean(parkId)),
   ]);
 
   return NextResponse.json({
