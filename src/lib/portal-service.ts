@@ -14,6 +14,7 @@ import {
 import { emitManomayEvent } from "@/lib/events";
 import { DEFAULT_PARK_ID } from "@/lib/seed";
 import { supabaseListUsers, supabaseSetUserBanned } from "@/lib/supabase-auth";
+import { normalizeTableCode } from "@/lib/table-session";
 import type {
   AuditLogDTO,
   CouponDTO,
@@ -1014,4 +1015,100 @@ export async function restoreDatabaseSnapshot(
   });
 
   return { counts };
+}
+
+export async function listParkTables(): Promise<string[]> {
+  await hydrateAdminFromStorage();
+  const mem = getMemoryStore();
+  return [...mem.tables];
+}
+
+export async function addParkTables(
+  input: { tableInput?: string; batchCount?: number },
+  actorName: string
+): Promise<string[]> {
+  await hydrateAdminFromStorage(true);
+  const mem = getMemoryStore();
+  const set = new Set(mem.tables.map((t) => normalizeTableCode(t)));
+  const added: string[] = [];
+
+  if (input.tableInput?.trim()) {
+    const raw = input.tableInput.trim();
+    const rangeMatch = raw.match(/^(\d+)\s*[-:]\s*(\d+)$/);
+    if (rangeMatch) {
+      const start = Math.max(1, Number(rangeMatch[1]));
+      const end = Math.min(200, Math.max(start, Number(rangeMatch[2])));
+      for (let i = start; i <= end; i++) {
+        const code = normalizeTableCode(String(i));
+        if (!set.has(code)) {
+          set.add(code);
+          added.push(code);
+        }
+      }
+    } else {
+      for (const part of raw.split(",")) {
+        const trimmed = part.trim();
+        if (!trimmed) continue;
+        const code = normalizeTableCode(trimmed);
+        if (!set.has(code)) {
+          set.add(code);
+          added.push(code);
+        }
+      }
+    }
+  } else if (typeof input.batchCount === "number" && input.batchCount > 0) {
+    const count = Math.min(50, Math.round(input.batchCount));
+    let n = 1;
+    let remaining = count;
+    while (remaining > 0 && n <= 300) {
+      const code = normalizeTableCode(String(n));
+      if (!set.has(code)) {
+        set.add(code);
+        added.push(code);
+        remaining--;
+      }
+      n++;
+    }
+  }
+
+  mem.tables = Array.from(set).sort((a, b) =>
+    a.localeCompare(b, undefined, { numeric: true })
+  );
+  if (mem.parks[0]) {
+    mem.parks[0].activeTables = mem.tables.length;
+  }
+  await persistAdminToStorage();
+
+  if (added.length > 0) {
+    await appendAuditLog({
+      actorRole: "super-admin",
+      actorName,
+      action: "TABLES_ADDED",
+      targetId: added.join(", "),
+      details: `Added ${added.length} table(s): ${added.join(", ")}`,
+    });
+  }
+  return [...mem.tables];
+}
+
+export async function removeParkTable(
+  tableCode: string,
+  actorName: string
+): Promise<string[]> {
+  await hydrateAdminFromStorage(true);
+  const mem = getMemoryStore();
+  const normalized = normalizeTableCode(tableCode);
+  mem.tables = mem.tables.filter((t) => normalizeTableCode(t) !== normalized);
+  if (mem.parks[0]) {
+    mem.parks[0].activeTables = mem.tables.length;
+  }
+  await persistAdminToStorage();
+  await appendAuditLog({
+    actorRole: "super-admin",
+    actorName,
+    action: "TABLE_REMOVED",
+    targetId: normalized,
+    details: `Removed table ${normalized} and rotated QR inventory`,
+  });
+  return [...mem.tables];
 }

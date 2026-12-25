@@ -3,16 +3,20 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { getFoodPark, listOrders, listProducts, listShops } from "@/lib/data-service";
 import {
+  addParkTables,
+  getPlatformSettings,
   listAllUsers,
   listAuditLogs,
+  listParkTables,
   listPayoutRequests,
   listReviews,
   moderateReview,
-  getPlatformSettings,
+  removeParkTable,
   toggleUserBan,
   updatePlatformSettings,
   updateVendorVerification,
 } from "@/lib/portal-service";
+import { buildSignedTableQrLinks } from "@/lib/table-session";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +26,7 @@ export async function GET() {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  const [park, shops, products, users, orders, reviews, payouts, settings, auditLogs] =
+  const [park, shops, products, users, orders, reviews, payouts, settings, auditLogs, tables] =
     await Promise.all([
       getFoodPark(),
       listShops(),
@@ -33,6 +37,7 @@ export async function GET() {
       listPayoutRequests("all"),
       getPlatformSettings(),
       listAuditLogs(),
+      listParkTables(),
     ]);
 
   return NextResponse.json({
@@ -45,6 +50,8 @@ export async function GET() {
     payouts,
     settings,
     auditLogs,
+    tables,
+    signedTableLinks: buildSignedTableQrLinks(park.id, tables),
   });
 }
 
@@ -69,6 +76,15 @@ const AdminActionSchema = z.discriminatedUnion("action", [
     platformFeePct: z.number().min(0).max(25).optional(),
     loyaltyPointsPer100Inr: z.number().int().min(0).max(100).optional(),
     maintenanceMode: z.boolean().optional(),
+  }),
+  z.object({
+    action: z.literal("add_table"),
+    tableInput: z.string().optional(),
+    batchCount: z.number().int().min(1).max(50).optional(),
+  }),
+  z.object({
+    action: z.literal("remove_table"),
+    tableCode: z.string().min(1),
   }),
 ]);
 
@@ -117,6 +133,31 @@ export async function PATCH(req: NextRequest) {
       auth.session.name
     );
     return NextResponse.json({ settings });
+  }
+
+  if (data.action === "add_table") {
+    const [tables, park] = await Promise.all([
+      addParkTables(
+        { tableInput: data.tableInput, batchCount: data.batchCount },
+        auth.session.name
+      ),
+      getFoodPark(),
+    ]);
+    return NextResponse.json({
+      tables,
+      signedTableLinks: buildSignedTableQrLinks(park.id, tables),
+    });
+  }
+
+  if (data.action === "remove_table") {
+    const [tables, park] = await Promise.all([
+      removeParkTable(data.tableCode, auth.session.name),
+      getFoodPark(),
+    ]);
+    return NextResponse.json({
+      tables,
+      signedTableLinks: buildSignedTableQrLinks(park.id, tables),
+    });
   }
 
   return NextResponse.json({ error: "Unsupported action" }, { status: 400 });

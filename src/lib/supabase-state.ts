@@ -38,6 +38,7 @@ export interface PersistedAdminState {
   auditLogs: AuditLogDTO[];
   settings: PlatformSettingsDTO;
   bannedUserIds: string[];
+  tables?: string[];
 }
 
 declare global {

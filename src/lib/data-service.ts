@@ -67,6 +67,7 @@ export interface MemoryStore {
   inquiries: VendorInquiryDTO[];
   settings: PlatformSettingsDTO;
   bannedUserIds: string[];
+  tables: string[];
   passwordHashes: Record<string, string>;
   receiptSeq: number;
 }
@@ -100,6 +101,7 @@ export function getMemoryStore(): MemoryStore {
         maintenanceMode: false,
       },
       bannedUserIds: [],
+      tables: ["TBL-01", "TBL-04", "TBL-08", "TBL-12", "TBL-16", "TBL-20"],
       passwordHashes: {},
       receiptSeq: 411,
     };
@@ -166,6 +168,7 @@ export async function hydrateAdminFromStorage(forceFresh = false): Promise<void>
   if (Array.isArray(remote.auditLogs)) mem.auditLogs = remote.auditLogs;
   if (remote.settings) mem.settings = remote.settings;
   if (Array.isArray(remote.bannedUserIds)) mem.bannedUserIds = remote.bannedUserIds;
+  if (Array.isArray(remote.tables)) mem.tables = remote.tables;
 }
 
 export async function persistAdminToStorage(): Promise<void> {
@@ -174,6 +177,7 @@ export async function persistAdminToStorage(): Promise<void> {
     auditLogs: mem.auditLogs,
     settings: mem.settings,
     bannedUserIds: mem.bannedUserIds,
+    tables: mem.tables,
   });
 }
 

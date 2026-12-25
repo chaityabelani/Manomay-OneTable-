@@ -64,3 +64,26 @@ export function verifyTableToken(token?: string | null): {
 
   return { valid: true, parkId, tableNumber };
 }
+
+export interface SignedTableQrItem {
+  table: string;
+  sig: string;
+  href: string;
+}
+
+export function buildSignedTableQrLinks(
+  parkId: string,
+  tables: string[]
+): SignedTableQrItem[] {
+  return tables.map((tbl) => {
+    const normalized = normalizeTableCode(tbl);
+    const token = signTableToken(parkId, normalized);
+    return {
+      table: normalized,
+      sig: token.split(".")[3] || "",
+      href: `/menu?park=${encodeURIComponent(parkId)}&table=${encodeURIComponent(
+        normalized
+      )}&token=${encodeURIComponent(token)}`,
+    };
+  });
+}

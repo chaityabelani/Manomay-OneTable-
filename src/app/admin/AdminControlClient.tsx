@@ -5,11 +5,11 @@ import {
   Activity,
   Ban,
   BarChart3,
-  Check,
   CheckCircle2,
-  Copy,
   Database,
   Download,
+  Plus,
+  Printer,
   QrCode,
   RefreshCw,
   Settings,
@@ -19,6 +19,7 @@ import {
   Upload,
   Users,
 } from "lucide-react";
+import { TableQrCodeCard } from "@/components/TableQrCodeCard";
 import type {
   AuditLogDTO,
   FoodParkDTO,
@@ -47,6 +48,7 @@ interface AdminControlClientProps {
 
 type AdminTab =
   | "health"
+  | "tables"
   | "analytics"
   | "verification"
   | "users"
@@ -74,6 +76,8 @@ export function AdminControlClient({
   const [reviews, setReviews] = useState<ReviewDTO[]>(initialReviews);
   const [payouts, setPayouts] = useState<PayoutRequestDTO[]>(initialPayouts);
   const [auditLogs, setAuditLogs] = useState<AuditLogDTO[]>(initialAuditLogs);
+  const [tableLinks, setTableLinks] = useState(signedTableLinks);
+  const [newTableInput, setNewTableInput] = useState("");
   const [settings, setSettings] = useState<PlatformSettingsDTO>(
     initialSettings ?? {
       platformFeePct: initialPark.platformFeePct,
@@ -95,20 +99,63 @@ export function AdminControlClient({
   );
   const [refreshing, setRefreshing] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
-  const [copiedTable, setCopiedTable] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
 
-  const copySignedTableLink = async (table: string, href: string) => {
+  const handleAddTables = async (opts: {
+    tableInput?: string;
+    batchCount?: number;
+  }) => {
+    setErrorNotice(null);
+    setBusyAction(true);
     try {
-      const fullUrl =
-        typeof window !== "undefined" ? `${window.location.origin}${href}` : href;
-      await navigator.clipboard.writeText(fullUrl);
-      setCopiedTable(table);
-      setNotice(`Copied HMAC-signed QR URL for ${table} (share with table diner).`);
-      setTimeout(() => setCopiedTable((prev) => (prev === table ? null : prev)), 2500);
-    } catch {
-      setErrorNotice("Clipboard access blocked by browser.");
+      const res = await fetch("/api/admin", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "add_table",
+          tableInput: opts.tableInput,
+          batchCount: opts.batchCount,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorNotice(d.error || "Failed to add table.");
+        return;
+      }
+      if (Array.isArray(d.signedTableLinks)) {
+        setTableLinks(d.signedTableLinks);
+      }
+      setNewTableInput("");
+      setNotice("Table list & Direct QR codes updated.");
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleRemoveTable = async (tableCode: string) => {
+    setErrorNotice(null);
+    setBusyAction(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "remove_table",
+          tableCode,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorNotice(d.error || "Failed to remove table.");
+        return;
+      }
+      if (Array.isArray(d.signedTableLinks)) {
+        setTableLinks(d.signedTableLinks);
+      }
+      setNotice(`Removed ${tableCode}.`);
+    } finally {
+      setBusyAction(false);
     }
   };
 
@@ -128,6 +175,9 @@ export function AdminControlClient({
       setReviews(d.reviews ?? []);
       setPayouts(d.payouts ?? []);
       setAuditLogs(d.auditLogs ?? []);
+      if (Array.isArray(d.signedTableLinks)) {
+        setTableLinks(d.signedTableLinks);
+      }
       if (d.settings) {
         setSettings(d.settings);
         setFeeInput(String(d.settings.platformFeePct));
@@ -427,6 +477,7 @@ export function AdminControlClient({
           <nav className="space-y-1.5">
             {[
               { id: "health", label: "Platform Health", icon: Activity },
+              { id: "tables", label: `Tables & Direct QR (${tableLinks.length})`, icon: QrCode },
               { id: "analytics", label: "Analytics & Insights", icon: BarChart3 },
               { id: "verification", label: `Vendor Verification (${shops.length})`, icon: Store },
               { id: "users", label: `User Directory (${users.length})`, icon: Users },
@@ -514,86 +565,115 @@ export function AdminControlClient({
           </div>
         )}
 
-        {/* 1. PLATFORM HEALTH & SIGNED TABLE QR LINKS */}
-        {tab === "health" && (
+        {/* 1. PLATFORM HEALTH & TABLE DIRECT QR */}
+        {(tab === "health" || tab === "tables") && (
           <div className="space-y-6">
-            <section className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-5">
-              <div className="flex items-center gap-2 mb-3">
-                <ShieldCheck className="h-4 w-4 text-[#2D5A43]" />
-                <h2 className="mono-num text-xs font-semibold uppercase tracking-widest">
-                  HMAC-SIGNED TABLE QR LINKS
-                </h2>
+            <section className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-[#2D5A43]" />
+                  <h2 className="mono-num text-xs font-semibold uppercase tracking-widest">
+                    TABLES &amp; DIRECT HMAC-SIGNED QR CODES ({tableLinks.length})
+                  </h2>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={busyAction}
+                    onClick={() => handleAddTables({ batchCount: 5 })}
+                    className="rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 py-1.5 text-xs font-semibold hover:bg-[#EAE4DA]/60 disabled:opacity-60"
+                  >
+                    + Quick Add 5 Tables
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-1.5 rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] px-3 py-1.5 text-xs font-semibold hover:bg-[#FAF8F4]"
+                  >
+                    <Printer className="h-3.5 w-3.5 text-[#C84B31]" />
+                    <span>Print All QRs</span>
+                  </button>
+                </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {signedTableLinks.map((item) => {
-                  const isCopied = copiedTable === item.table;
-                  return (
-                    <div
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!newTableInput.trim()) return;
+                  handleAddTables({ tableInput: newTableInput });
+                }}
+                className="flex flex-col sm:flex-row gap-2.5 pt-2 border-t border-[#EAE4DA]"
+              >
+                <input
+                  type="text"
+                  value={newTableInput}
+                  onChange={(e) => setNewTableInput(e.target.value.toUpperCase())}
+                  placeholder="Enter table no (e.g. 22, PATIO-1, or 1-12 for range)"
+                  className="flex-1 min-h-[42px] mono-num text-xs rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 py-2 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={busyAction || !newTableInput.trim()}
+                  className="min-h-[42px] stamp-btn inline-flex items-center justify-center gap-1.5 bg-[#C84B31] text-[#FFFFFF] px-4 py-2 text-xs font-semibold disabled:opacity-60"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add Table &amp; Generate QR</span>
+                </button>
+              </form>
+
+              {tableLinks.length === 0 ? (
+                <p className="text-xs text-[#6B645C]">
+                  No tables configured yet. Add a table above to generate its direct QR code.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {tableLinks.map((item) => (
+                    <TableQrCodeCard
                       key={item.table}
-                      className="rounded-[4px] border border-[#EAE4DA] bg-[#FAF8F4] p-3 flex items-center justify-between gap-2"
-                    >
-                      <div>
-                        <div className="mono-num text-sm font-bold flex items-center gap-1.5">
-                          <QrCode className="h-3.5 w-3.5 text-[#2D5A43]" />
-                          <span>{item.table}</span>
-                        </div>
-                        <div className="mono-num text-[10px] text-[#6B645C] truncate max-w-[130px]">
-                          SIG: {item.sig}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => copySignedTableLink(item.table, item.href)}
-                        className="stamp-btn inline-flex items-center gap-1 bg-[#FFFFFF] px-2.5 py-1.5 text-[11px] font-semibold"
-                      >
-                        {isCopied ? (
-                          <>
-                            <Check className="h-3.5 w-3.5 text-[#2D5A43]" />
-                            <span>Copied</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3.5 w-3.5 text-[#2D5A43]" />
-                            <span>Copy QR</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
+                      table={item.table}
+                      sig={item.sig}
+                      href={item.href}
+                      parkName={initialPark.name}
+                      busy={busyAction}
+                      onRemove={handleRemoveTable}
+                    />
+                  ))}
+                </div>
+              )}
             </section>
 
-            {/* Audit Trail */}
-            <section className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-5">
-              <h2 className="font-serif text-xl font-bold mb-3">
-                Immutable Governance Audit Log
-              </h2>
-              <div className="space-y-2">
-                {auditLogs.length === 0 ? (
-                  <p className="text-xs text-[#6B645C]">
-                    No governance actions logged yet.
-                  </p>
-                ) : (
-                  auditLogs.map((log) => (
-                    <div
-                      key={log.id}
-                      className="rounded-[4px] border border-[#EAE4DA] bg-[#FAF8F4] p-3 text-xs flex flex-wrap justify-between gap-2"
-                    >
-                      <div>
-                        <span className="mono-num font-bold text-[#C84B31] mr-2">
-                          {log.action}
+            {/* Audit Trail (shown on Platform Health tab) */}
+            {tab === "health" && (
+              <section className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-5">
+                <h2 className="font-serif text-xl font-bold mb-3">
+                  Immutable Governance Audit Log
+                </h2>
+                <div className="space-y-2">
+                  {auditLogs.length === 0 ? (
+                    <p className="text-xs text-[#6B645C]">
+                      No governance actions logged yet.
+                    </p>
+                  ) : (
+                    auditLogs.map((log) => (
+                      <div
+                        key={log.id}
+                        className="rounded-[4px] border border-[#EAE4DA] bg-[#FAF8F4] p-3 text-xs flex flex-wrap justify-between gap-2"
+                      >
+                        <div>
+                          <span className="mono-num font-bold text-[#C84B31] mr-2">
+                            {log.action}
+                          </span>
+                          <span className="font-medium">{log.details}</span>
+                        </div>
+                        <span className="mono-num text-[11px] text-[#6B645C]">
+                          {log.actorName} ({log.actorRole})
                         </span>
-                        <span className="font-medium">{log.details}</span>
                       </div>
-                      <span className="mono-num text-[11px] text-[#6B645C]">
-                        {log.actorName} ({log.actorRole})
-                      </span>
-                    </div>
-                  ))
-                )}
-              </div>
-            </section>
+                    ))
+                  )}
+                </div>
+              </section>
+            )}
           </div>
         )}
 
