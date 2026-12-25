@@ -129,11 +129,12 @@ async function readStateJson<T>(objectName: string): Promise<T | null> {
 
   try {
     const res = await fetch(
-      `${cfg.url}/storage/v1/object/${STATE_BUCKET}/${objectName}`,
+      `${cfg.url}/storage/v1/object/${STATE_BUCKET}/${objectName}?t=${Date.now()}`,
       {
         headers: {
           apikey: cfg.serviceKey,
           Authorization: `Bearer ${cfg.serviceKey}`,
+          "Cache-Control": "no-cache",
         },
         cache: "no-store",
         signal: AbortSignal.timeout(3500),
@@ -161,6 +162,7 @@ async function writeStateJson(objectName: string, data: unknown): Promise<void> 
         apikey: cfg.serviceKey,
         Authorization: `Bearer ${cfg.serviceKey}`,
         "x-upsert": "true",
+        "cache-control": "0",
       },
       body: JSON.stringify(data),
       cache: "no-store",
