@@ -13,15 +13,19 @@ import {
 } from "@/lib/data-service";
 import { emitManomayEvent } from "@/lib/events";
 import { DEFAULT_PARK_ID } from "@/lib/seed";
+import { hashPassword, verifyPassword } from "@/lib/password";
 import { supabaseListUsers, supabaseSetUserBanned } from "@/lib/supabase-auth";
 import { normalizeTableCode } from "@/lib/table-session";
 import type {
   AuditLogDTO,
   CouponDTO,
+  FoodParkDTO,
   OrderDTO,
+  ParkAdminDTO,
   PayoutRequestDTO,
   PlatformSettingsDTO,
   ProductDTO,
+  PublicParkAdminDTO,
   ReviewDTO,
   ShopDTO,
   UserProfileDTO,
@@ -1017,19 +1021,26 @@ export async function restoreDatabaseSnapshot(
   return { counts };
 }
 
-export async function listParkTables(): Promise<string[]> {
+export async function listParkTables(parkId = DEFAULT_PARK_ID): Promise<string[]> {
   await hydrateAdminFromStorage();
   const mem = getMemoryStore();
-  return [...mem.tables];
+  const list =
+    mem.tablesByPark[parkId] ??
+    (parkId === DEFAULT_PARK_ID ? mem.tables : ["TBL-01", "TBL-02", "TBL-04", "TBL-08"]);
+  return [...list];
 }
 
 export async function addParkTables(
-  input: { tableInput?: string; batchCount?: number },
+  input: { parkId?: string; tableInput?: string; batchCount?: number },
   actorName: string
 ): Promise<string[]> {
+  const parkId = input.parkId || DEFAULT_PARK_ID;
   await hydrateAdminFromStorage(true);
   const mem = getMemoryStore();
-  const set = new Set(mem.tables.map((t) => normalizeTableCode(t)));
+  const current =
+    mem.tablesByPark[parkId] ??
+    (parkId === DEFAULT_PARK_ID ? mem.tables : ["TBL-01", "TBL-02", "TBL-04", "TBL-08"]);
+  const set = new Set(current.map((t) => normalizeTableCode(t)));
   const added: string[] = [];
 
   if (input.tableInput?.trim()) {
@@ -1071,11 +1082,16 @@ export async function addParkTables(
     }
   }
 
-  mem.tables = Array.from(set).sort((a, b) =>
+  const nextTables = Array.from(set).sort((a, b) =>
     a.localeCompare(b, undefined, { numeric: true })
   );
-  if (mem.parks[0]) {
-    mem.parks[0].activeTables = mem.tables.length;
+  mem.tablesByPark[parkId] = nextTables;
+  if (parkId === DEFAULT_PARK_ID) {
+    mem.tables = nextTables;
+  }
+  const parkObj = mem.parks.find((p) => p.id === parkId);
+  if (parkObj) {
+    parkObj.activeTables = nextTables.length;
   }
   await persistAdminToStorage();
 
@@ -1084,31 +1100,247 @@ export async function addParkTables(
       actorRole: "super-admin",
       actorName,
       action: "TABLES_ADDED",
-      targetId: added.join(", "),
-      details: `Added ${added.length} table(s): ${added.join(", ")}`,
+      targetId: `${parkId}: ${added.join(", ")}`,
+      details: `Added ${added.length} table(s) to ${parkObj?.name || parkId}: ${added.join(", ")}`,
     });
   }
-  return [...mem.tables];
+  return [...nextTables];
 }
 
 export async function removeParkTable(
   tableCode: string,
-  actorName: string
+  actorName: string,
+  parkId = DEFAULT_PARK_ID
 ): Promise<string[]> {
   await hydrateAdminFromStorage(true);
   const mem = getMemoryStore();
   const normalized = normalizeTableCode(tableCode);
-  mem.tables = mem.tables.filter((t) => normalizeTableCode(t) !== normalized);
-  if (mem.parks[0]) {
-    mem.parks[0].activeTables = mem.tables.length;
+  const current =
+    mem.tablesByPark[parkId] ?? (parkId === DEFAULT_PARK_ID ? mem.tables : []);
+  const nextTables = current.filter((t) => normalizeTableCode(t) !== normalized);
+  mem.tablesByPark[parkId] = nextTables;
+  if (parkId === DEFAULT_PARK_ID) {
+    mem.tables = nextTables;
+  }
+  const parkObj = mem.parks.find((p) => p.id === parkId);
+  if (parkObj) {
+    parkObj.activeTables = nextTables.length;
   }
   await persistAdminToStorage();
   await appendAuditLog({
     actorRole: "super-admin",
     actorName,
     action: "TABLE_REMOVED",
-    targetId: normalized,
-    details: `Removed table ${normalized} and rotated QR inventory`,
+    targetId: `${parkId}: ${normalized}`,
+    details: `Removed table ${normalized} from ${parkObj?.name || parkId}`,
   });
-  return [...mem.tables];
+  return [...nextTables];
+}
+
+export async function createFoodPark(
+  input: {
+    name: string;
+    city: string;
+    address: string;
+    gstNumber?: string;
+    platformFeePct?: number;
+  },
+  actorName: string
+): Promise<FoodParkDTO> {
+  await hydrateAdminFromStorage(true);
+  const mem = getMemoryStore();
+  const slugBase = input.name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  const suffix = Date.now().toString(36).slice(-4);
+  const id = `park-${slugBase || "zone"}-${suffix}`;
+  const defaultTables = ["TBL-01", "TBL-02", "TBL-04", "TBL-08"];
+  const park: FoodParkDTO = {
+    id,
+    slug: `${slugBase || "food-park"}-${suffix}`,
+    name: input.name.trim(),
+    city: input.city.trim(),
+    address: input.address.trim(),
+    gstNumber: input.gstNumber?.trim() || "29AABCM4091K1Z8",
+    platformFeePct:
+      typeof input.platformFeePct === "number"
+        ? input.platformFeePct
+        : mem.settings.platformFeePct,
+    activeTables: defaultTables.length,
+  };
+  mem.parks.push(park);
+  mem.tablesByPark[park.id] = defaultTables;
+  await persistAdminToStorage();
+  await appendAuditLog({
+    actorRole: "super-admin",
+    actorName,
+    action: "FOOD_PARK_CREATED",
+    targetId: park.id,
+    details: `Created Food Park "${park.name}" (${park.city})`,
+  });
+  return { ...park };
+}
+
+export async function updateFoodPark(
+  parkId: string,
+  patch: Partial<Pick<FoodParkDTO, "name" | "city" | "address" | "gstNumber" | "platformFeePct">>,
+  actorName: string
+): Promise<FoodParkDTO | null> {
+  await hydrateAdminFromStorage(true);
+  const mem = getMemoryStore();
+  const park = mem.parks.find((p) => p.id === parkId);
+  if (!park) return null;
+
+  if (patch.name?.trim()) park.name = patch.name.trim();
+  if (patch.city?.trim()) park.city = patch.city.trim();
+  if (patch.address?.trim()) park.address = patch.address.trim();
+  if (patch.gstNumber?.trim()) park.gstNumber = patch.gstNumber.trim();
+  if (typeof patch.platformFeePct === "number") {
+    park.platformFeePct = patch.platformFeePct;
+  }
+
+  for (const admin of mem.parkAdmins) {
+    if (admin.parkId === park.id) {
+      admin.parkName = park.name;
+    }
+  }
+
+  await persistAdminToStorage();
+  await appendAuditLog({
+    actorRole: "super-admin",
+    actorName,
+    action: "FOOD_PARK_UPDATED",
+    targetId: park.id,
+    details: `Updated Food Park "${park.name}" (${park.city})`,
+  });
+  return { ...park };
+}
+
+export async function listParkAdmins(): Promise<PublicParkAdminDTO[]> {
+  await hydrateAdminFromStorage();
+  return getMemoryStore().parkAdmins.map(({ passwordHash: _hash, ...rest }) => rest);
+}
+
+export async function createParkAdmin(
+  input: {
+    name: string;
+    email: string;
+    password: string;
+    mfaCode: string;
+    parkId: string;
+  },
+  actorName: string
+): Promise<
+  | { ok: true; admin: PublicParkAdminDTO }
+  | { ok: false; status: number; error: string }
+> {
+  await hydrateAdminFromStorage(true);
+  const mem = getMemoryStore();
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const ownerEmail = (process.env.ADMIN_EMAIL || "superadmin@manomay.in")
+    .trim()
+    .toLowerCase();
+
+  if (normalizedEmail === ownerEmail) {
+    return {
+      ok: false,
+      status: 409,
+      error: "Cannot overwrite the primary Manomay Owner email.",
+    };
+  }
+  if (mem.parkAdmins.some((a) => a.email.toLowerCase() === normalizedEmail)) {
+    return {
+      ok: false,
+      status: 409,
+      error: "A Food Park Admin with this email already exists.",
+    };
+  }
+  const park = mem.parks.find((p) => p.id === input.parkId);
+  if (!park) {
+    return { ok: false, status: 404, error: "Selected Food Park not found." };
+  }
+
+  const passwordHash = await hashPassword(input.password.trim());
+  const record: ParkAdminDTO = {
+    id: `padm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+    name: input.name.trim(),
+    email: normalizedEmail,
+    passwordHash,
+    mfaCode: input.mfaCode.trim(),
+    parkId: park.id,
+    parkName: park.name,
+    active: true,
+    createdAt: new Date().toISOString(),
+    createdBy: actorName,
+  };
+  mem.parkAdmins.unshift(record);
+  await persistAdminToStorage();
+  await appendAuditLog({
+    actorRole: "super-admin",
+    actorName,
+    action: "PARK_ADMIN_CREATED",
+    targetId: record.id,
+    details: `Assigned ${record.email} as Admin for "${park.name}"`,
+  });
+
+  const { passwordHash: _hash, ...safe } = record;
+  return { ok: true, admin: safe };
+}
+
+export async function toggleParkAdminActive(
+  adminId: string,
+  active: boolean,
+  actorName: string
+): Promise<PublicParkAdminDTO | null> {
+  await hydrateAdminFromStorage(true);
+  const mem = getMemoryStore();
+  const target = mem.parkAdmins.find((a) => a.id === adminId);
+  if (!target) return null;
+  target.active = active;
+  await persistAdminToStorage();
+  await appendAuditLog({
+    actorRole: "super-admin",
+    actorName,
+    action: active ? "PARK_ADMIN_ACTIVATED" : "PARK_ADMIN_DISABLED",
+    targetId: target.id,
+    details: `${active ? "Activated" : "Disabled"} Park Admin ${target.email} (${target.parkName})`,
+  });
+  const { passwordHash: _hash, ...safe } = target;
+  return safe;
+}
+
+export async function authenticateParkAdmin(input: {
+  email: string;
+  password: string;
+  mfaPin: string;
+}): Promise<
+  | { found: false }
+  | { found: true; ok: true; admin: PublicParkAdminDTO }
+  | { found: true; ok: false; status: number; error: string }
+> {
+  await hydrateAdminFromStorage(true);
+  const normalized = input.email.trim().toLowerCase();
+  const record = getMemoryStore().parkAdmins.find(
+    (a) => a.email.toLowerCase() === normalized
+  );
+  if (!record) return { found: false };
+  if (!record.active) {
+    return {
+      found: true,
+      ok: false,
+      status: 403,
+      error: "This Food Park Admin account has been disabled by the Owner.",
+    };
+  }
+  if (input.mfaPin.trim() !== record.mfaCode.trim()) {
+    return { found: true, ok: false, status: 401, error: "Invalid Admin MFA Auth Code." };
+  }
+  const valid = await verifyPassword(input.password.trim(), record.passwordHash);
+  if (!valid) {
+    return { found: true, ok: false, status: 401, error: "Invalid Admin email or password." };
+  }
+  const { passwordHash: _hash, ...safe } = record;
+  return { found: true, ok: true, admin: safe };
 }

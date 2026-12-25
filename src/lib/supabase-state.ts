@@ -2,9 +2,11 @@ import { resolveSupabaseAuthConfig } from "@/lib/supabase-auth";
 import type {
   AuditLogDTO,
   CouponDTO,
+  FoodParkDTO,
   NotificationDTO,
   OrderDTO,
   OrderGroupDTO,
+  ParkAdminDTO,
   PayoutRequestDTO,
   PlatformSettingsDTO,
   ProductDTO,
@@ -39,6 +41,9 @@ export interface PersistedAdminState {
   settings: PlatformSettingsDTO;
   bannedUserIds: string[];
   tables?: string[];
+  tablesByPark?: Record<string, string[]>;
+  parks?: FoodParkDTO[];
+  parkAdmins?: ParkAdminDTO[];
 }
 
 declare global {

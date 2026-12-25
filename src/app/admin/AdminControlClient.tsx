@@ -5,7 +5,9 @@ import {
   Activity,
   Ban,
   BarChart3,
+  Building2,
   CheckCircle2,
+  Crown,
   Database,
   Download,
   Plus,
@@ -17,6 +19,7 @@ import {
   ShieldCheck,
   Store,
   Upload,
+  UserPlus,
   Users,
 } from "lucide-react";
 import { TableQrCodeCard } from "@/components/TableQrCodeCard";
@@ -27,6 +30,7 @@ import type {
   PayoutRequestDTO,
   PlatformSettingsDTO,
   ProductDTO,
+  PublicParkAdminDTO,
   ReviewDTO,
   ShopDTO,
   UserProfileDTO,
@@ -34,7 +38,10 @@ import type {
 } from "@/types/manomay";
 
 interface AdminControlClientProps {
+  isOwner?: boolean;
   initialPark: FoodParkDTO;
+  initialParks?: FoodParkDTO[];
+  initialParkAdmins?: PublicParkAdminDTO[];
   initialShops: ShopDTO[];
   initialProducts?: ProductDTO[];
   initialUsers?: UserProfileDTO[];
@@ -48,6 +55,7 @@ interface AdminControlClientProps {
 
 type AdminTab =
   | "health"
+  | "parks"
   | "tables"
   | "analytics"
   | "verification"
@@ -57,7 +65,10 @@ type AdminTab =
   | "system";
 
 export function AdminControlClient({
+  isOwner = false,
   initialPark,
+  initialParks,
+  initialParkAdmins = [],
   initialShops,
   initialProducts = [],
   initialUsers = [],
@@ -69,6 +80,11 @@ export function AdminControlClient({
   signedTableLinks,
 }: AdminControlClientProps) {
   const [tab, setTab] = useState<AdminTab>("health");
+  const [activePark, setActivePark] = useState<FoodParkDTO>(initialPark);
+  const [parks, setParks] = useState<FoodParkDTO[]>(
+    initialParks && initialParks.length > 0 ? initialParks : [initialPark]
+  );
+  const [parkAdmins, setParkAdmins] = useState<PublicParkAdminDTO[]>(initialParkAdmins);
   const [shops, setShops] = useState<ShopDTO[]>(initialShops);
   const [products, setProducts] = useState<ProductDTO[]>(initialProducts);
   const [users, setUsers] = useState<UserProfileDTO[]>(initialUsers);
@@ -78,6 +94,28 @@ export function AdminControlClient({
   const [auditLogs, setAuditLogs] = useState<AuditLogDTO[]>(initialAuditLogs);
   const [tableLinks, setTableLinks] = useState(signedTableLinks);
   const [newTableInput, setNewTableInput] = useState("");
+
+  // Owner-only Food Park creation & editing forms
+  const [newParkName, setNewParkName] = useState("");
+  const [newParkCity, setNewParkCity] = useState("");
+  const [newParkAddress, setNewParkAddress] = useState("");
+  const [newParkGst, setNewParkGst] = useState("");
+  const [parkEdits, setParkEdits] = useState<
+    Record<string, { name: string; city: string; address: string }>
+  >(() =>
+    Object.fromEntries(
+      (initialParks && initialParks.length > 0 ? initialParks : [initialPark]).map(
+        (p) => [p.id, { name: p.name, city: p.city, address: p.address }]
+      )
+    )
+  );
+
+  // Owner-only Food Park Admin creation form
+  const [paName, setPaName] = useState("");
+  const [paEmail, setPaEmail] = useState("");
+  const [paPassword, setPaPassword] = useState("");
+  const [paMfaCode, setPaMfaCode] = useState("");
+  const [paParkId, setPaParkId] = useState(initialPark.id);
   const [settings, setSettings] = useState<PlatformSettingsDTO>(
     initialSettings ?? {
       platformFeePct: initialPark.platformFeePct,
@@ -114,6 +152,7 @@ export function AdminControlClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "add_table",
+          parkId: activePark.id,
           tableInput: opts.tableInput,
           batchCount: opts.batchCount,
         }),
@@ -127,7 +166,7 @@ export function AdminControlClient({
         setTableLinks(d.signedTableLinks);
       }
       setNewTableInput("");
-      setNotice("Table list & Direct QR codes updated.");
+      setNotice(`Table list & Direct QR codes updated for ${activePark.name}.`);
     } finally {
       setBusyAction(false);
     }
@@ -142,6 +181,7 @@ export function AdminControlClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "remove_table",
+          parkId: activePark.id,
           tableCode,
         }),
       });
@@ -153,21 +193,174 @@ export function AdminControlClient({
       if (Array.isArray(d.signedTableLinks)) {
         setTableLinks(d.signedTableLinks);
       }
-      setNotice(`Removed ${tableCode}.`);
+      setNotice(`Removed ${tableCode} from ${activePark.name}.`);
     } finally {
       setBusyAction(false);
     }
   };
 
-  const loadAdmin = async () => {
+  const handleCreatePark = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isOwner) return;
+    setErrorNotice(null);
+    setBusyAction(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "create_park",
+          name: newParkName.trim(),
+          city: newParkCity.trim(),
+          address: newParkAddress.trim(),
+          gstNumber: newParkGst.trim() || undefined,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorNotice(d.error || "Failed to create Food Park.");
+        return;
+      }
+      if (Array.isArray(d.parks)) {
+        setParks(d.parks);
+        setParkEdits((prev) => {
+          const next = { ...prev };
+          for (const p of d.parks as FoodParkDTO[]) {
+            if (!next[p.id]) {
+              next[p.id] = { name: p.name, city: p.city, address: p.address };
+            }
+          }
+          return next;
+        });
+      }
+      if (d.park) {
+        setPaParkId(d.park.id);
+      }
+      setNewParkName("");
+      setNewParkCity("");
+      setNewParkAddress("");
+      setNewParkGst("");
+      setNotice(`Created Food Park "${d.park?.name}".`);
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleUpdatePark = async (parkId: string) => {
+    if (!isOwner) return;
+    const draft = parkEdits[parkId];
+    if (!draft?.name.trim()) return;
+    setErrorNotice(null);
+    setBusyAction(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_park",
+          parkId,
+          name: draft.name.trim(),
+          city: draft.city.trim(),
+          address: draft.address.trim(),
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorNotice(d.error || "Failed to update Food Park.");
+        return;
+      }
+      if (Array.isArray(d.parks)) setParks(d.parks);
+      if (Array.isArray(d.parkAdmins)) setParkAdmins(d.parkAdmins);
+      if (d.park && d.park.id === activePark.id) {
+        setActivePark(d.park);
+      }
+      setNotice(`Updated Food Park "${d.park?.name}".`);
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleCreateParkAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isOwner) return;
+    setErrorNotice(null);
+    setBusyAction(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "create_park_admin",
+          name: paName.trim(),
+          email: paEmail.trim(),
+          password: paPassword,
+          mfaCode: paMfaCode.trim(),
+          parkId: paParkId,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorNotice(d.error || "Failed to create Food Park Admin.");
+        return;
+      }
+      if (Array.isArray(d.parkAdmins)) setParkAdmins(d.parkAdmins);
+      setPaName("");
+      setPaEmail("");
+      setPaPassword("");
+      setPaMfaCode("");
+      setNotice(`Created Park Admin ${d.admin?.email} for ${d.admin?.parkName}.`);
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleToggleParkAdmin = async (adminId: string, active: boolean) => {
+    if (!isOwner) return;
+    setErrorNotice(null);
+    setBusyAction(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "toggle_park_admin", adminId, active }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorNotice(d.error || "Failed to update Park Admin status.");
+        return;
+      }
+      if (Array.isArray(d.parkAdmins)) setParkAdmins(d.parkAdmins);
+      setNotice(`Park Admin ${active ? "activated" : "disabled"}.`);
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const loadAdmin = async (parkIdOverride?: string) => {
+    const targetParkId = parkIdOverride ?? activePark.id;
     setRefreshing(true);
     try {
-      const res = await fetch("/api/admin", { cache: "no-store" });
+      const res = await fetch(
+        `/api/admin?parkId=${encodeURIComponent(targetParkId)}`,
+        { cache: "no-store" }
+      );
       const d = await res.json().catch(() => ({}));
       if (!res.ok) {
         setErrorNotice(d.error || "Failed to refresh Admin data.");
         return;
       }
+      if (d.park) setActivePark(d.park);
+      if (Array.isArray(d.parks)) {
+        setParks(d.parks);
+        setParkEdits((prev) => {
+          const next = { ...prev };
+          for (const p of d.parks as FoodParkDTO[]) {
+            next[p.id] = { name: p.name, city: p.city, address: p.address };
+          }
+          return next;
+        });
+      }
+      if (Array.isArray(d.parkAdmins)) setParkAdmins(d.parkAdmins);
       setShops(d.shops ?? initialShops);
       setProducts(d.products ?? initialProducts);
       setUsers(d.users ?? []);
@@ -465,18 +658,50 @@ export function AdminControlClient({
       <aside className="lg:col-span-3 space-y-4">
         <div className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-4 space-y-4">
           <div>
-            <span className="mono-num text-[10px] font-semibold uppercase tracking-widest text-[#2D5A43]">
-              SUPER-USER CONTROL CENTER
+            <span className="mono-num inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-widest text-[#2D5A43]">
+              {isOwner && <Crown className="h-3 w-3 text-[#C98A1C]" />}
+              {isOwner ? "MANOMAY OWNER · MULTI-PARK" : "FOOD PARK ADMIN · SCOPED"}
             </span>
             <h1 className="mt-1 font-serif text-2xl font-bold">Governance</h1>
-            <div className="mt-1 mono-num text-[11px] text-[#6B645C]">
-              {initialPark.name}
+            <div className="mt-1 mono-num text-[11px] font-semibold text-[#1E1B18]">
+              {activePark.name}
+            </div>
+            <div className="mono-num text-[10px] text-[#6B645C]">
+              {activePark.city}
             </div>
           </div>
+
+          {isOwner && parks.length > 0 && (
+            <div className="pt-2 border-t border-[#EAE4DA]">
+              <label className="block mono-num text-[10px] font-semibold uppercase tracking-wider text-[#6B645C] mb-1">
+                Active Food Park
+              </label>
+              <select
+                value={activePark.id}
+                onChange={(e) => loadAdmin(e.target.value)}
+                className="min-h-[38px] mono-num w-full rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-2.5 text-xs font-semibold focus:outline-none"
+              >
+                {parks.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.city})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <nav className="space-y-1.5">
             {[
               { id: "health", label: "Platform Health", icon: Activity },
+              ...(isOwner
+                ? [
+                    {
+                      id: "parks",
+                      label: `Food Parks & Admins (${parks.length})`,
+                      icon: Building2,
+                    },
+                  ]
+                : []),
               { id: "tables", label: `Tables & Direct QR (${tableLinks.length})`, icon: QrCode },
               { id: "analytics", label: "Analytics & Insights", icon: BarChart3 },
               { id: "verification", label: `Vendor Verification (${shops.length})`, icon: Store },
@@ -508,7 +733,7 @@ export function AdminControlClient({
           <div className="pt-3 border-t border-[#EAE4DA] space-y-2">
             <button
               type="button"
-              onClick={loadAdmin}
+              onClick={() => loadAdmin()}
               disabled={refreshing}
               className="w-full inline-flex items-center justify-center gap-1.5 rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] py-2 text-xs font-semibold text-[#1E1B18] hover:bg-[#EAE4DA]/50 disabled:opacity-60"
             >
@@ -633,7 +858,7 @@ export function AdminControlClient({
                       table={item.table}
                       sig={item.sig}
                       href={item.href}
-                      parkName={initialPark.name}
+                      parkName={activePark.name}
                       busy={busyAction}
                       onRemove={handleRemoveTable}
                     />
@@ -674,6 +899,300 @@ export function AdminControlClient({
                 </div>
               </section>
             )}
+          </div>
+        )}
+
+        {/* 1B. OWNER-ONLY: MULTIPLE FOOD PARKS & PARK ADMINS */}
+        {tab === "parks" && isOwner && (
+          <div className="space-y-6">
+            {/* Create & Edit Food Parks */}
+            <section className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-5 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="mono-num text-[10px] font-semibold uppercase tracking-widest text-[#C98A1C]">
+                    OWNER-ONLY GOVERNANCE
+                  </span>
+                  <h2 className="font-serif text-2xl font-bold">
+                    Food Parks Directory &amp; Name Editor
+                  </h2>
+                </div>
+                <span className="mono-num text-xs font-semibold text-[#2D5A43]">
+                  {parks.length} ACTIVE PARKS
+                </span>
+              </div>
+
+              <form
+                onSubmit={handleCreatePark}
+                className="rounded-[4px] border border-[#EAE4DA] bg-[#FAF8F4] p-4 space-y-3"
+              >
+                <div className="mono-num text-[11px] font-semibold uppercase tracking-wider text-[#1E1B18]">
+                  + Add New Food Park
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <input
+                    type="text"
+                    required
+                    value={newParkName}
+                    onChange={(e) => setNewParkName(e.target.value)}
+                    placeholder="Food Park Name (e.g. Manomay Plaza · Koramangala)"
+                    className="min-h-[40px] rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] px-3 focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    required
+                    value={newParkCity}
+                    onChange={(e) => setNewParkCity(e.target.value)}
+                    placeholder="City (e.g. Bengaluru)"
+                    className="min-h-[40px] rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] px-3 focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    required
+                    value={newParkAddress}
+                    onChange={(e) => setNewParkAddress(e.target.value)}
+                    placeholder="Street / Full Address"
+                    className="min-h-[40px] rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] px-3 focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={newParkGst}
+                    onChange={(e) => setNewParkGst(e.target.value)}
+                    placeholder="GST Number (optional)"
+                    className="min-h-[40px] mono-num rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] px-3 focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={busyAction}
+                  className="stamp-btn inline-flex items-center gap-1.5 bg-[#C84B31] text-[#FFFFFF] px-4 py-2 text-xs font-semibold disabled:opacity-60"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Create Food Park</span>
+                </button>
+              </form>
+
+              <div className="space-y-3">
+                {parks.map((p) => {
+                  const draft = parkEdits[p.id] ?? {
+                    name: p.name,
+                    city: p.city,
+                    address: p.address,
+                  };
+                  return (
+                    <div
+                      key={p.id}
+                      className="rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] p-4 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="mono-num text-[11px] font-semibold text-[#C84B31]">
+                          {p.id} · {p.activeTables} TABLES
+                        </span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await loadAdmin(p.id);
+                            setTab("tables");
+                          }}
+                          className="mono-num text-[11px] font-semibold text-[#2D5A43] hover:underline"
+                        >
+                          Manage Tables &amp; Direct QR →
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                        <div>
+                          <label className="block mono-num text-[10px] uppercase text-[#6B645C] mb-1">
+                            Food Park Name
+                          </label>
+                          <input
+                            type="text"
+                            value={draft.name}
+                            onChange={(e) =>
+                              setParkEdits((prev) => ({
+                                ...prev,
+                                [p.id]: { ...draft, name: e.target.value },
+                              }))
+                            }
+                            className="min-h-[38px] w-full rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] px-2.5 font-semibold"
+                          />
+                        </div>
+                        <div>
+                          <label className="block mono-num text-[10px] uppercase text-[#6B645C] mb-1">
+                            City
+                          </label>
+                          <input
+                            type="text"
+                            value={draft.city}
+                            onChange={(e) =>
+                              setParkEdits((prev) => ({
+                                ...prev,
+                                [p.id]: { ...draft, city: e.target.value },
+                              }))
+                            }
+                            className="min-h-[38px] w-full rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] px-2.5"
+                          />
+                        </div>
+                        <div>
+                          <label className="block mono-num text-[10px] uppercase text-[#6B645C] mb-1">
+                            Address
+                          </label>
+                          <input
+                            type="text"
+                            value={draft.address}
+                            onChange={(e) =>
+                              setParkEdits((prev) => ({
+                                ...prev,
+                                [p.id]: { ...draft, address: e.target.value },
+                              }))
+                            }
+                            className="min-h-[38px] w-full rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] px-2.5"
+                          />
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busyAction}
+                        onClick={() => handleUpdatePark(p.id)}
+                        className="stamp-btn inline-flex items-center gap-1.5 bg-[#1E1B18] text-[#FAF8F4] px-3.5 py-1.5 text-xs font-semibold disabled:opacity-60"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>Save Food Park Details</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Owner-Only: Create Admin for Different Food Parks */}
+            <section className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-5 space-y-5">
+              <div>
+                <span className="mono-num text-[10px] font-semibold uppercase tracking-widest text-[#2D5A43]">
+                  OWNER EXCLUSIVE RIGHT
+                </span>
+                <h2 className="font-serif text-2xl font-bold">
+                  Create Food-Park Admin
+                </h2>
+                <p className="text-xs text-[#6B645C]">
+                  Assign an isolated Admin login for a specific Food Park. Park Admins can manage stalls, tables, QRs, and orders only for their assigned park.
+                </p>
+              </div>
+
+              <form
+                onSubmit={handleCreateParkAdmin}
+                className="rounded-[4px] border border-[#EAE4DA] bg-[#FAF8F4] p-4 space-y-3"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+                  <input
+                    type="text"
+                    required
+                    value={paName}
+                    onChange={(e) => setPaName(e.target.value)}
+                    placeholder="Admin Full Name"
+                    className="min-h-[40px] rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] px-3 focus:outline-none"
+                  />
+                  <input
+                    type="email"
+                    required
+                    value={paEmail}
+                    onChange={(e) => setPaEmail(e.target.value)}
+                    placeholder="Admin Email (e.g. koramangala@manomay.in)"
+                    className="min-h-[40px] rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] px-3 focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    required
+                    minLength={4}
+                    value={paPassword}
+                    onChange={(e) => setPaPassword(e.target.value)}
+                    placeholder="Password (min 4 chars)"
+                    className="min-h-[40px] rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] px-3 focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    required
+                    minLength={4}
+                    value={paMfaCode}
+                    onChange={(e) => setPaMfaCode(e.target.value)}
+                    placeholder="MFA Code (e.g. 551122)"
+                    className="min-h-[40px] mono-num rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] px-3 focus:outline-none"
+                  />
+                  <select
+                    value={paParkId}
+                    onChange={(e) => setPaParkId(e.target.value)}
+                    className="min-h-[40px] mono-num sm:col-span-2 rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] px-3 font-semibold focus:outline-none"
+                  >
+                    {parks.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        Assign Park: {p.name} ({p.city})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <button
+                  type="submit"
+                  disabled={busyAction}
+                  className="stamp-btn inline-flex items-center gap-1.5 bg-[#2D5A43] text-[#FFFFFF] px-4 py-2 text-xs font-semibold disabled:opacity-60"
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  <span>Create Food Park Admin</span>
+                </button>
+              </form>
+
+              {parkAdmins.length === 0 ? (
+                <p className="text-xs text-[#6B645C]">
+                  No Food-Park Admins created yet.
+                </p>
+              ) : (
+                <div className="border border-[#EAE4DA] rounded-[4px] overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-[#1E1B18] bg-[#FAF8F4] mono-num text-[10px] uppercase text-[#6B645C]">
+                        <th className="p-3">Admin</th>
+                        <th className="p-3">Assigned Food Park</th>
+                        <th className="p-3">MFA Code</th>
+                        <th className="p-3">Status</th>
+                        <th className="p-3 text-right">Access</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#EAE4DA]">
+                      {parkAdmins.map((pa) => (
+                        <tr key={pa.id}>
+                          <td className="p-3">
+                            <div className="font-semibold">{pa.name}</div>
+                            <div className="mono-num text-[11px] text-[#6B645C]">
+                              {pa.email}
+                            </div>
+                          </td>
+                          <td className="p-3 font-medium">{pa.parkName}</td>
+                          <td className="p-3 mono-num font-semibold">{pa.mfaCode}</td>
+                          <td className="p-3 mono-num">
+                            {pa.active ? (
+                              <span className="text-[#2D5A43] font-bold">ACTIVE</span>
+                            ) : (
+                              <span className="text-[#C84B31] font-bold">DISABLED</span>
+                            )}
+                          </td>
+                          <td className="p-3 text-right">
+                            <button
+                              type="button"
+                              disabled={busyAction}
+                              onClick={() => handleToggleParkAdmin(pa.id, !pa.active)}
+                              className={`mono-num px-3 py-1 rounded-[4px] border text-xs font-semibold disabled:opacity-60 ${
+                                pa.active
+                                  ? "border-[#C84B31] text-[#C84B31]"
+                                  : "border-[#2D5A43] text-[#2D5A43]"
+                              }`}
+                            >
+                              {pa.active ? "Disable" : "Activate"}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
           </div>
         )}
 

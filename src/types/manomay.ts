@@ -245,3 +245,18 @@ export interface AuditLogDTO {
   details: string;
   createdAt: string;
 }
+
+export interface ParkAdminDTO {
+  id: string;
+  name: string;
+  email: string;
+  passwordHash: string;
+  mfaCode: string;
+  parkId: string;
+  parkName: string;
+  active: boolean;
+  createdAt: string;
+  createdBy: string;
+}
+
+export type PublicParkAdminDTO = Omit<ParkAdminDTO, "passwordHash">;

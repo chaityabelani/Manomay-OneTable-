@@ -34,6 +34,7 @@ import type {
   OrderGroupDTO,
   OrderLineItem,
   OrderStatus,
+  ParkAdminDTO,
   PaymentStatus,
   PayoutRequestDTO,
   PickupMode,
@@ -68,6 +69,8 @@ export interface MemoryStore {
   settings: PlatformSettingsDTO;
   bannedUserIds: string[];
   tables: string[];
+  tablesByPark: Record<string, string[]>;
+  parkAdmins: ParkAdminDTO[];
   passwordHashes: Record<string, string>;
   receiptSeq: number;
 }
@@ -102,6 +105,10 @@ export function getMemoryStore(): MemoryStore {
       },
       bannedUserIds: [],
       tables: ["TBL-01", "TBL-04", "TBL-08", "TBL-12", "TBL-16", "TBL-20"],
+      tablesByPark: {
+        [DEFAULT_PARK_ID]: ["TBL-01", "TBL-04", "TBL-08", "TBL-12", "TBL-16", "TBL-20"],
+      },
+      parkAdmins: [],
       passwordHashes: {},
       receiptSeq: 411,
     };
@@ -169,6 +176,17 @@ export async function hydrateAdminFromStorage(forceFresh = false): Promise<void>
   if (remote.settings) mem.settings = remote.settings;
   if (Array.isArray(remote.bannedUserIds)) mem.bannedUserIds = remote.bannedUserIds;
   if (Array.isArray(remote.tables)) mem.tables = remote.tables;
+  if (remote.tablesByPark && typeof remote.tablesByPark === "object") {
+    mem.tablesByPark = remote.tablesByPark;
+  } else if (Array.isArray(remote.tables)) {
+    mem.tablesByPark = { ...mem.tablesByPark, [DEFAULT_PARK_ID]: remote.tables };
+  }
+  if (Array.isArray(remote.parks) && remote.parks.length > 0) {
+    mem.parks = remote.parks;
+  }
+  if (Array.isArray(remote.parkAdmins)) {
+    mem.parkAdmins = remote.parkAdmins;
+  }
 }
 
 export async function persistAdminToStorage(): Promise<void> {
@@ -178,6 +196,9 @@ export async function persistAdminToStorage(): Promise<void> {
     settings: mem.settings,
     bannedUserIds: mem.bannedUserIds,
     tables: mem.tables,
+    tablesByPark: mem.tablesByPark,
+    parks: mem.parks,
+    parkAdmins: mem.parkAdmins,
   });
 }
 
@@ -470,6 +491,20 @@ function rowToOrderGroup(r: Record<string, unknown>): OrderGroupDTO {
     orderIds: Array.isArray(r.order_ids) ? (r.order_ids as string[]) : [],
     createdAt: r.created_at ? new Date(String(r.created_at)).toISOString() : new Date().toISOString(),
   };
+}
+
+export async function listFoodParks(): Promise<FoodParkDTO[]> {
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    const { rows } = await pool.query("SELECT * FROM food_parks ORDER BY created_at ASC");
+    if (rows.length > 0) return rows.map(rowToPark);
+  }
+  await hydrateAdminFromStorage();
+  const mem = getMemoryStore();
+  return mem.parks.map((p) => ({
+    ...p,
+    platformFeePct: p.platformFeePct ?? mem.settings.platformFeePct,
+  }));
 }
 
 export async function getFoodPark(parkId = DEFAULT_PARK_ID): Promise<FoodParkDTO> {

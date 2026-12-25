@@ -1,52 +1,92 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { getFoodPark, listOrders, listProducts, listShops } from "@/lib/data-service";
+import {
+  getFoodPark,
+  getShopById,
+  listFoodParks,
+  listOrders,
+  listProducts,
+  listShops,
+} from "@/lib/data-service";
 import {
   addParkTables,
+  createFoodPark,
+  createParkAdmin,
   getPlatformSettings,
   listAllUsers,
   listAuditLogs,
+  listParkAdmins,
   listParkTables,
   listPayoutRequests,
   listReviews,
   moderateReview,
   removeParkTable,
+  toggleParkAdminActive,
   toggleUserBan,
+  updateFoodPark,
   updatePlatformSettings,
   updateVendorVerification,
 } from "@/lib/portal-service";
+import { DEFAULT_PARK_ID } from "@/lib/seed";
 import { buildSignedTableQrLinks } from "@/lib/table-session";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const auth = await requireRole(["super-admin"]);
   if (!auth.ok) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  const [park, shops, products, users, orders, reviews, payouts, settings, auditLogs, tables] =
-    await Promise.all([
-      getFoodPark(),
-      listShops(),
-      listProducts({ includeUnavailable: true }),
-      listAllUsers(),
-      listOrders(),
-      listReviews(true),
-      listPayoutRequests("all"),
-      getPlatformSettings(),
-      listAuditLogs(),
-      listParkTables(),
-    ]);
+  const isOwner = Boolean(auth.session.isOwner);
+  const allParks = await listFoodParks();
+  const requestedParkId = req.nextUrl.searchParams.get("parkId") || undefined;
+  const targetParkId = isOwner
+    ? allParks.find((p) => p.id === requestedParkId)?.id ||
+      allParks[0]?.id ||
+      DEFAULT_PARK_ID
+    : auth.session.assignedParkId || DEFAULT_PARK_ID;
 
-  return NextResponse.json({
+  const [
     park,
     shops,
     products,
     users,
     orders,
     reviews,
+    payouts,
+    settings,
+    auditLogs,
+    tables,
+    parkAdmins,
+  ] = await Promise.all([
+    getFoodPark(targetParkId),
+    listShops(targetParkId),
+    listProducts({ parkId: targetParkId, includeUnavailable: true }),
+    listAllUsers(),
+    listOrders({ parkId: targetParkId }),
+    listReviews(true),
+    listPayoutRequests("all"),
+    getPlatformSettings(),
+    listAuditLogs(),
+    listParkTables(targetParkId),
+    isOwner ? listParkAdmins() : Promise.resolve([]),
+  ]);
+
+  const scopedReviews = reviews.filter((r) => !r.parkId || r.parkId === targetParkId);
+
+  return NextResponse.json({
+    isOwner,
+    assignedParkId: auth.session.assignedParkId ?? null,
+    park,
+    parks: isOwner ? allParks : [park],
+    parkAdmins,
+    shops,
+    products,
+    users,
+    orders,
+    reviews: scopedReviews,
     payouts,
     settings,
     auditLogs,
@@ -79,12 +119,42 @@ const AdminActionSchema = z.discriminatedUnion("action", [
   }),
   z.object({
     action: z.literal("add_table"),
+    parkId: z.string().optional(),
     tableInput: z.string().optional(),
     batchCount: z.number().int().min(1).max(50).optional(),
   }),
   z.object({
     action: z.literal("remove_table"),
+    parkId: z.string().optional(),
     tableCode: z.string().min(1),
+  }),
+  z.object({
+    action: z.literal("create_park"),
+    name: z.string().min(2).max(100),
+    city: z.string().min(2).max(60),
+    address: z.string().min(3).max(200),
+    gstNumber: z.string().optional(),
+    platformFeePct: z.number().min(0).max(25).optional(),
+  }),
+  z.object({
+    action: z.literal("update_park"),
+    parkId: z.string().min(1),
+    name: z.string().min(2).max(100),
+    city: z.string().min(2).max(60).optional(),
+    address: z.string().min(3).max(200).optional(),
+  }),
+  z.object({
+    action: z.literal("create_park_admin"),
+    name: z.string().min(2).max(80),
+    email: z.string().trim().email(),
+    password: z.string().min(4).max(80),
+    mfaCode: z.string().trim().min(4).max(12),
+    parkId: z.string().min(1),
+  }),
+  z.object({
+    action: z.literal("toggle_park_admin"),
+    adminId: z.string().min(1),
+    active: z.boolean(),
   }),
 ]);
 
@@ -94,6 +164,7 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
+  const isOwner = Boolean(auth.session.isOwner);
   const body = await req.json();
   const parsed = AdminActionSchema.safeParse(body);
   if (!parsed.success) {
@@ -104,7 +175,94 @@ export async function PATCH(req: NextRequest) {
   }
 
   const data = parsed.data;
+
+  // Owner-only governance actions: creating/renaming food parks & assigning park admins
+  if (
+    data.action === "create_park" ||
+    data.action === "update_park" ||
+    data.action === "create_park_admin" ||
+    data.action === "toggle_park_admin"
+  ) {
+    if (!isOwner) {
+      return NextResponse.json(
+        {
+          error:
+            "Forbidden: Only the Manomay Owner has permission to manage Food Parks and Park Admins.",
+        },
+        { status: 403 }
+      );
+    }
+  }
+
+  if (data.action === "create_park") {
+    const park = await createFoodPark(
+      {
+        name: data.name,
+        city: data.city,
+        address: data.address,
+        gstNumber: data.gstNumber,
+        platformFeePct: data.platformFeePct,
+      },
+      auth.session.name
+    );
+    const parks = await listFoodParks();
+    return NextResponse.json({ park, parks }, { status: 201 });
+  }
+
+  if (data.action === "update_park") {
+    const park = await updateFoodPark(
+      data.parkId,
+      { name: data.name, city: data.city, address: data.address },
+      auth.session.name
+    );
+    if (!park) {
+      return NextResponse.json({ error: "Food park not found" }, { status: 404 });
+    }
+    const [parks, parkAdmins] = await Promise.all([listFoodParks(), listParkAdmins()]);
+    return NextResponse.json({ park, parks, parkAdmins });
+  }
+
+  if (data.action === "create_park_admin") {
+    const created = await createParkAdmin(
+      {
+        name: data.name,
+        email: data.email,
+        password: data.password,
+        mfaCode: data.mfaCode,
+        parkId: data.parkId,
+      },
+      auth.session.name
+    );
+    if (!created.ok) {
+      return NextResponse.json({ error: created.error }, { status: created.status });
+    }
+    const parkAdmins = await listParkAdmins();
+    return NextResponse.json({ admin: created.admin, parkAdmins }, { status: 201 });
+  }
+
+  if (data.action === "toggle_park_admin") {
+    const updated = await toggleParkAdminActive(
+      data.adminId,
+      data.active,
+      auth.session.name
+    );
+    if (!updated) {
+      return NextResponse.json({ error: "Park admin not found" }, { status: 404 });
+    }
+    const parkAdmins = await listParkAdmins();
+    return NextResponse.json({ admin: updated, parkAdmins });
+  }
+
   if (data.action === "verify_vendor") {
+    if (!isOwner && auth.session.assignedParkId) {
+      const targetShop = await getShopById(data.shopId);
+      if (targetShop && targetShop.parkId !== auth.session.assignedParkId) {
+        return NextResponse.json(
+          { error: "Forbidden: vendor belongs to another Food Park." },
+          { status: 403 }
+        );
+      }
+    }
     const shop = await updateVendorVerification(
       data.shopId,
       data.status,
@@ -136,12 +294,19 @@ export async function PATCH(req: NextRequest) {
   }
 
   if (data.action === "add_table") {
+    const targetParkId = isOwner
+      ? data.parkId || DEFAULT_PARK_ID
+      : auth.session.assignedParkId || DEFAULT_PARK_ID;
     const [tables, park] = await Promise.all([
       addParkTables(
-        { tableInput: data.tableInput, batchCount: data.batchCount },
+        {
+          parkId: targetParkId,
+          tableInput: data.tableInput,
+          batchCount: data.batchCount,
+        },
         auth.session.name
       ),
-      getFoodPark(),
+      getFoodPark(targetParkId),
     ]);
     return NextResponse.json({
       tables,
@@ -150,9 +315,12 @@ export async function PATCH(req: NextRequest) {
   }
 
   if (data.action === "remove_table") {
+    const targetParkId = isOwner
+      ? data.parkId || DEFAULT_PARK_ID
+      : auth.session.assignedParkId || DEFAULT_PARK_ID;
     const [tables, park] = await Promise.all([
-      removeParkTable(data.tableCode, auth.session.name),
-      getFoodPark(),
+      removeParkTable(data.tableCode, auth.session.name, targetParkId),
+      getFoodPark(targetParkId),
     ]);
     return NextResponse.json({
       tables,

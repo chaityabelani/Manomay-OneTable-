@@ -10,6 +10,7 @@ import {
   authenticateRegisteredUser,
   resolveVendorShopForLogin,
 } from "@/lib/auth-store";
+import { authenticateParkAdmin } from "@/lib/portal-service";
 import { resolveSupabaseAuthConfig } from "@/lib/supabase-auth";
 import type { UserRole } from "@/types/manomay";
 
@@ -70,35 +71,80 @@ export async function POST(req: NextRequest) {
   // Enforce Admin credentials & MFA code upfront for super-admin access
   if (role === "super-admin") {
     const adminCfg = getAdminAuthConfig();
-    if (!mfaPin || mfaPin.trim() !== adminCfg.mfaCode) {
-      return NextResponse.json(
-        { error: "Invalid Admin MFA Auth Code." },
-        { status: 401 }
-      );
-    }
+    const normalizedEmail = email?.trim().toLowerCase() || "";
 
-    // Issue Admin session immediately when matching configured super-admin credentials
-    if (
-      email &&
-      email.trim().toLowerCase() === adminCfg.email &&
-      password &&
-      password.trim() === adminCfg.password
-    ) {
+    // 1a. Primary Manomay Owner check
+    if (normalizedEmail === adminCfg.email) {
+      if (!mfaPin || mfaPin.trim() !== adminCfg.mfaCode) {
+        return NextResponse.json(
+          { error: "Invalid Admin MFA Auth Code." },
+          { status: 401 }
+        );
+      }
+      if (!password || password.trim() !== adminCfg.password) {
+        return NextResponse.json(
+          { error: "Invalid Admin email or password." },
+          { status: 401 }
+        );
+      }
       const token = await signRoleToken({
         userId: "usr-super-admin",
-        name: name?.trim() || "Super Admin",
+        name: name?.trim() || "Manomay Owner",
         role: "super-admin",
+        isOwner: true,
         parkId: "park-indiranagar-01",
       });
       const res = NextResponse.json({
         ok: true,
         role: "super-admin",
-        name: name?.trim() || "Super Admin",
+        isOwner: true,
+        name: name?.trim() || "Manomay Owner",
         redirectTo: "/admin",
       });
       setRoleSessionCookies(res, "super-admin", token);
       return res;
     }
+
+    // 1b. Owner-created Food Park Admin check
+    if (normalizedEmail && password && mfaPin) {
+      const parkAdminRes = await authenticateParkAdmin({
+        email: normalizedEmail,
+        password,
+        mfaPin,
+      });
+      if (parkAdminRes.found) {
+        if (!parkAdminRes.ok) {
+          return NextResponse.json(
+            { error: parkAdminRes.error },
+            { status: parkAdminRes.status }
+          );
+        }
+        const pa = parkAdminRes.admin;
+        const token = await signRoleToken({
+          userId: pa.id,
+          name: pa.name,
+          role: "super-admin",
+          isOwner: false,
+          assignedParkId: pa.parkId,
+          parkId: pa.parkId,
+        });
+        const res = NextResponse.json({
+          ok: true,
+          role: "super-admin",
+          isOwner: false,
+          assignedParkId: pa.parkId,
+          name: pa.name,
+          redirectTo: "/admin",
+        });
+        setRoleSessionCookies(res, "super-admin", token);
+        return res;
+      }
+    }
+
+    return NextResponse.json(
+      { error: "Invalid Admin email, password, or MFA Auth Code." },
+      { status: 401 }
+    );
   }
 
   // 1. Verify registered password-hashed accounts first

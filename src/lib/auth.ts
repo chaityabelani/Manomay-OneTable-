@@ -20,6 +20,8 @@ export interface AuthSessionPayload {
   userId: string;
   name: string;
   role: UserRole;
+  isOwner?: boolean;
+  assignedParkId?: string;
   shopId?: string;
   shopName?: string;
   shopSlug?: string;
@@ -43,6 +45,13 @@ export async function verifyRoleToken(token: string): Promise<AuthSessionPayload
       userId: String(payload.userId),
       name: String(payload.name),
       role: payload.role as UserRole,
+      isOwner:
+        typeof payload.isOwner === "boolean"
+          ? payload.isOwner
+          : payload.role === "super-admin" && String(payload.userId) === "usr-super-admin",
+      assignedParkId: payload.assignedParkId
+        ? String(payload.assignedParkId)
+        : undefined,
       shopId: payload.shopId ? String(payload.shopId) : undefined,
       shopName: payload.shopName ? String(payload.shopName) : undefined,
       shopSlug: payload.shopSlug ? String(payload.shopSlug) : undefined,
