@@ -90,10 +90,18 @@ export async function middleware(req: NextRequest) {
 
   if (!role) {
     const loginUrl = req.nextUrl.clone();
-    loginUrl.pathname = "/";
+    const targetRole = matched?.allowedRoles[0];
+    loginUrl.pathname =
+      targetRole === "customer"
+        ? "/login/consumer"
+        : targetRole === "vendor"
+          ? "/login/vendor"
+          : targetRole === "super-admin"
+            ? "/login/admin"
+            : "/";
     loginUrl.searchParams.set("next", `${pathname}${req.nextUrl.search}`);
-    if (matched) {
-      loginUrl.searchParams.set("required", matched.allowedRoles[0]);
+    if (targetRole) {
+      loginUrl.searchParams.set("required", targetRole);
     }
     return NextResponse.redirect(loginUrl);
   }

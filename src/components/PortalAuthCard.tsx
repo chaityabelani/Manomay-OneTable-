@@ -36,9 +36,23 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
   >([]);
   const [submitting, setSubmitting] = useState(false);
   const [supabaseAuthActive, setSupabaseAuthActive] = useState(false);
+  const [nextPath, setNextPath] = useState<string | null>(null);
+  const [scannedTable, setScannedTable] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const nextParam = params.get("next");
+    if (nextParam && nextParam.startsWith("/")) {
+      setNextPath(nextParam);
+      try {
+        const parsed = new URL(nextParam, window.location.origin);
+        const tbl = parsed.searchParams.get("table");
+        if (tbl) setScannedTable(tbl.toUpperCase());
+      } catch {
+        // Ignore malformed next URL
+      }
+    }
     fetch("/api/auth/role")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
@@ -93,8 +107,16 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
         return;
       }
 
-      const dest = isVendor ? "/vendor" : "/menu?table=08";
-      window.location.assign(data.redirectTo || dest);
+      const fallbackDest = isVendor ? "/vendor" : "/menu?table=08";
+      const safeNext =
+        !isVendor &&
+        nextPath &&
+        nextPath.startsWith("/") &&
+        !nextPath.startsWith("/admin") &&
+        !nextPath.startsWith("/portal")
+          ? nextPath
+          : null;
+      window.location.assign(safeNext || data.redirectTo || fallbackDest);
     } catch {
       setError("Network error. Please retry.");
     } finally {
@@ -141,6 +163,11 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
               <p className="mt-3 text-sm text-[#6B645C] leading-relaxed">
                 {subtitle}
               </p>
+              {!isVendor && scannedTable && (
+                <div className="mt-4 rounded-[4px] border border-[#2D5A43] bg-[#FFFFFF] px-3 py-2 text-xs text-[#2D5A43] font-semibold mono-num">
+                  QR TABLE DETECTED: {scannedTable} — Sign in to open menu
+                </div>
+              )}
               {supabaseAuthActive && (
                 <div className="mt-4 inline-flex items-center gap-1.5 rounded-[4px] border border-[#2D5A43] bg-[#FFFFFF] px-2.5 py-1 mono-num text-[10px] font-semibold text-[#2D5A43]">
                   <span className="h-1.5 w-1.5 rounded-full bg-[#2D5A43]" />
@@ -341,9 +368,11 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
               </span>
               <Link
                 href={
-                  isSignup
-                    ? `/login/${isVendor ? "vendor" : "consumer"}`
-                    : `/signup/${isVendor ? "vendor" : "consumer"}`
+                  `${
+                    isSignup
+                      ? `/login/${isVendor ? "vendor" : "consumer"}`
+                      : `/signup/${isVendor ? "vendor" : "consumer"}`
+                  }${nextPath ? `?next=${encodeURIComponent(nextPath)}` : ""}`
                 }
                 className="mono-num font-semibold text-[#1E1B18] underline hover:text-[#C84B31]"
               >
