@@ -12,6 +12,8 @@ export default function ParkTvBoardPage({
 }) {
   const { id } = use(params);
   const [orders, setOrders] = useState<OrderDTO[]>([]);
+  const [parkName, setParkName] = useState("Manomay Chowk · Indiranagar");
+  const [tvBoardEnabled, setTvBoardEnabled] = useState(true);
   const [exitHref, setExitHref] = useState("/");
 
   useEffect(() => {
@@ -40,6 +42,10 @@ export default function ParkTvBoardPage({
     if (res.ok) {
       const data = await res.json();
       setOrders(data.orders ?? []);
+      if (data.parkName) setParkName(data.parkName);
+      if (typeof data.tvBoardEnabled === "boolean") {
+        setTvBoardEnabled(data.tvBoardEnabled);
+      }
     }
   };
 
@@ -76,7 +82,7 @@ export default function ParkTvBoardPage({
             <span>MANOMAY FOOD HALL · LIVE TOKEN DISPLAY BOARD</span>
           </div>
           <h1 className="font-serif text-3xl sm:text-4xl font-bold mt-1">
-            Manomay Chowk · Indiranagar
+            {parkName}
           </h1>
         </div>
         <Link
@@ -88,7 +94,18 @@ export default function ParkTvBoardPage({
         </Link>
       </header>
 
-      <main className="mx-auto max-w-7xl grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {!tvBoardEnabled ? (
+        <main className="mx-auto max-w-3xl border-2 border-[#1C1917] bg-[#FCFBF7] rounded-[4px] p-10 text-center space-y-3">
+          <Tv className="h-8 w-8 text-[#C84B31] mx-auto" />
+          <h2 className="font-serif text-2xl font-bold">
+            TV Token Board Disabled
+          </h2>
+          <p className="text-sm text-[#6B645C]">
+            The Food Park Admin has disconnected the Hall TV Token Display for {parkName}.
+          </p>
+        </main>
+      ) : (
+        <main className="mx-auto max-w-7xl grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* NOW READY Column */}
         <section className="border-2 border-[#2D5A43] bg-[#FCFBF7] rounded-[4px] p-6">
           <div className="flex items-center justify-between border-b border-[#2D5A43] pb-3 mb-4">
@@ -167,6 +184,7 @@ export default function ParkTvBoardPage({
           </div>
         </section>
       </main>
+      )}
     </div>
   );
 }

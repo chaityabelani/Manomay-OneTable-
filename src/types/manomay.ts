@@ -14,6 +14,7 @@ export interface FoodParkDTO {
   gstNumber: string;
   platformFeePct: number;
   activeTables: number;
+  tvBoardEnabled?: boolean;
 }
 
 export interface ShopDTO {

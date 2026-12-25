@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   Store,
   Trash2,
+  Tv,
   Upload,
   UserPlus,
   Users,
@@ -338,6 +339,43 @@ export function AdminControlClient({
       setPaPassword("");
       setPaMfaCode("");
       setNotice(`Created Park Admin ${d.admin?.email} for ${d.admin?.parkName}.`);
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleToggleTvBoard = async (enabled: boolean) => {
+    setErrorNotice(null);
+    setBusyAction(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "toggle_tv_board",
+          parkId: activePark.id,
+          enabled,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorNotice(d.error || "Failed to update TV Board status.");
+        return;
+      }
+      if (d.park) setActivePark(d.park);
+      if (Array.isArray(d.parks)) setParks(d.parks);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("manomay:tv-board-updated", {
+            detail: { enabled, parkId: activePark.id },
+          })
+        );
+      }
+      setNotice(
+        enabled
+          ? `TV Token Board connected for ${activePark.name}.`
+          : `TV Token Board disabled for ${activePark.name}.`
+      );
     } finally {
       setBusyAction(false);
     }
@@ -823,8 +861,129 @@ export function AdminControlClient({
           </div>
         )}
 
-        {/* 1. PLATFORM HEALTH & TABLE DIRECT QR */}
-        {(tab === "health" || tab === "tables") && (
+        {/* 1. PLATFORM HEALTH & TV BOARD CONTROL */}
+        {tab === "health" && (
+          <div className="space-y-6">
+            <section className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <Tv
+                    className={`h-5 w-5 ${
+                      activePark.tvBoardEnabled !== false
+                        ? "text-[#2D5A43]"
+                        : "text-[#C84B31]"
+                    }`}
+                  />
+                  <div>
+                    <div className="mono-num text-[10px] font-semibold uppercase tracking-widest text-[#6B645C]">
+                      HALL DISPLAY CONNECTION · {activePark.name}
+                    </div>
+                    <h2 className="font-serif text-xl font-bold">
+                      TV Token Board:{" "}
+                      <span
+                        className={
+                          activePark.tvBoardEnabled !== false
+                            ? "text-[#2D5A43]"
+                            : "text-[#C84B31]"
+                        }
+                      >
+                        {activePark.tvBoardEnabled !== false
+                          ? "CONNECTED"
+                          : "DISABLED"}
+                      </span>
+                    </h2>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={busyAction}
+                    onClick={() =>
+                      handleToggleTvBoard(activePark.tvBoardEnabled === false)
+                    }
+                    className={`stamp-btn px-4 py-2 text-xs font-semibold disabled:opacity-60 ${
+                      activePark.tvBoardEnabled !== false
+                        ? "bg-[#FFFFFF] text-[#C84B31]"
+                        : "bg-[#2D5A43] text-[#FFFFFF]"
+                    }`}
+                  >
+                    {activePark.tvBoardEnabled !== false
+                      ? "Disable TV Board"
+                      : "Connect TV Board"}
+                  </button>
+                  {activePark.tvBoardEnabled !== false && (
+                    <a
+                      href={`/park/${encodeURIComponent(activePark.id)}/board?from=admin`}
+                      className="stamp-btn inline-flex items-center gap-1.5 bg-[#1E1B18] text-[#FAF8F4] px-4 py-2 text-xs font-semibold"
+                    >
+                      <Tv className="h-3.5 w-3.5" />
+                      <span>Open TV Board →</span>
+                    </a>
+                  )}
+                </div>
+              </div>
+              <p className="text-xs text-[#6B645C]">
+                {activePark.tvBoardEnabled !== false
+                  ? "Food park Hall TV Token Board is live. Diners, vendors, and staff can view real-time KOT ready screens."
+                  : "TV Board is disabled for this Food Park. The TV Board option is hidden from navigation and display links."}
+              </p>
+            </section>
+
+            <section className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="mono-num text-[10px] font-semibold uppercase tracking-widest text-[#2D5A43]">
+                  TABLE QR INVENTORY
+                </div>
+                <div className="font-serif text-lg font-bold">
+                  {tableLinks.length} Active Tables with Direct Signed QR Codes
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTab("tables")}
+                className="stamp-btn inline-flex items-center gap-1.5 bg-[#C84B31] text-[#FFFFFF] px-4 py-2 text-xs font-semibold"
+              >
+                <QrCode className="h-3.5 w-3.5" />
+                <span>Manage Tables &amp; Direct QR →</span>
+              </button>
+            </section>
+
+            {/* Audit Trail (shown on Platform Health tab) */}
+            <section className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-5">
+              <h2 className="font-serif text-xl font-bold mb-3">
+                Immutable Governance Audit Log
+              </h2>
+              <div className="space-y-2">
+                {auditLogs.length === 0 ? (
+                  <p className="text-xs text-[#6B645C]">
+                    No governance actions logged yet.
+                  </p>
+                ) : (
+                  auditLogs.map((log) => (
+                    <div
+                      key={log.id}
+                      className="rounded-[4px] border border-[#EAE4DA] bg-[#FAF8F4] p-3 text-xs flex flex-wrap justify-between gap-2"
+                    >
+                      <div>
+                        <span className="mono-num font-bold text-[#C84B31] mr-2">
+                          {log.action}
+                        </span>
+                        <span className="font-medium">{log.details}</span>
+                      </div>
+                      <span className="mono-num text-[11px] text-[#6B645C]">
+                        {log.actorName} ({log.actorRole})
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* 1A. TABLES & DIRECT QR */}
+        {tab === "tables" && (
           <div className="space-y-6">
             <section className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -899,39 +1058,6 @@ export function AdminControlClient({
                 </div>
               )}
             </section>
-
-            {/* Audit Trail (shown on Platform Health tab) */}
-            {tab === "health" && (
-              <section className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-5">
-                <h2 className="font-serif text-xl font-bold mb-3">
-                  Immutable Governance Audit Log
-                </h2>
-                <div className="space-y-2">
-                  {auditLogs.length === 0 ? (
-                    <p className="text-xs text-[#6B645C]">
-                      No governance actions logged yet.
-                    </p>
-                  ) : (
-                    auditLogs.map((log) => (
-                      <div
-                        key={log.id}
-                        className="rounded-[4px] border border-[#EAE4DA] bg-[#FAF8F4] p-3 text-xs flex flex-wrap justify-between gap-2"
-                      >
-                        <div>
-                          <span className="mono-num font-bold text-[#C84B31] mr-2">
-                            {log.action}
-                          </span>
-                          <span className="font-medium">{log.details}</span>
-                        </div>
-                        <span className="mono-num text-[11px] text-[#6B645C]">
-                          {log.actorName} ({log.actorRole})
-                        </span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </section>
-            )}
           </div>
         )}
 

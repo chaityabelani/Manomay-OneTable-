@@ -24,6 +24,7 @@ import {
   moderateReview,
   removeParkTable,
   toggleParkAdminActive,
+  toggleParkTvBoard,
   toggleUserBan,
   updateFoodPark,
   updatePlatformSettings,
@@ -165,6 +166,11 @@ const AdminActionSchema = z.discriminatedUnion("action", [
     action: z.literal("toggle_park_admin"),
     adminId: z.string().min(1),
     active: z.boolean(),
+  }),
+  z.object({
+    action: z.literal("toggle_tv_board"),
+    parkId: z.string().optional(),
+    enabled: z.boolean(),
   }),
 ]);
 
@@ -348,6 +354,22 @@ export async function PATCH(req: NextRequest) {
       tables,
       signedTableLinks: buildSignedTableQrLinks(park.id, tables),
     });
+  }
+
+  if (data.action === "toggle_tv_board") {
+    const targetParkId = isOwner
+      ? data.parkId || DEFAULT_PARK_ID
+      : auth.session.assignedParkId || DEFAULT_PARK_ID;
+    const park = await toggleParkTvBoard(
+      targetParkId,
+      data.enabled,
+      auth.session.name
+    );
+    if (!park) {
+      return NextResponse.json({ error: "Food park not found" }, { status: 404 });
+    }
+    const parks = isOwner ? await listFoodParks() : [park];
+    return NextResponse.json({ park, parks });
   }
 
   return NextResponse.json({ error: "Unsupported action" }, { status: 400 });

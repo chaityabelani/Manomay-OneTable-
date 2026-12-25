@@ -9,7 +9,14 @@ import type { UserRole } from "@/types/manomay";
 
 const headerRoleCache = new Map<
   string,
-  { role: UserRole | null; name: string | null; shopId: string | null; ts: number }
+  {
+    role: UserRole | null;
+    name: string | null;
+    shopId: string | null;
+    parkId: string;
+    tvBoardEnabled: boolean;
+    ts: number;
+  }
 >();
 
 export function BroadsheetHeader() {
@@ -23,6 +30,8 @@ export function BroadsheetHeader() {
   const [role, setRole] = useState<UserRole | null>(null);
   const [userName, setUserName] = useState<string | null>(null);
   const [shopId, setShopId] = useState<string | null>(null);
+  const [parkId, setParkId] = useState<string>("park-indiranagar-01");
+  const [tvBoardEnabled, setTvBoardEnabled] = useState<boolean>(true);
 
   const scope =
     pathname.startsWith("/portal/") || pathname.startsWith("/vendor")
@@ -39,12 +48,29 @@ export function BroadsheetHeader() {
 
   useEffect(() => {
     setMounted(true);
+    const onTvToggle = (ev: Event) => {
+      headerRoleCache.clear();
+      const detail = (ev as CustomEvent<{ enabled?: boolean; parkId?: string }>).detail;
+      if (typeof detail?.enabled === "boolean") {
+        setTvBoardEnabled(detail.enabled);
+      }
+      if (detail?.parkId) {
+        setParkId(detail.parkId);
+      }
+    };
+    window.addEventListener("manomay:tv-board-updated", onTvToggle);
+    return () => window.removeEventListener("manomay:tv-board-updated", onTvToggle);
+  }, []);
+
+  useEffect(() => {
     const cacheKey = scope || "default";
     const cached = headerRoleCache.get(cacheKey);
     if (cached && Date.now() - cached.ts < 15_000) {
       setRole(cached.role);
       setUserName(cached.name);
       setShopId(cached.shopId);
+      setParkId(cached.parkId);
+      setTvBoardEnabled(cached.tvBoardEnabled);
       return;
     }
 
@@ -55,15 +81,22 @@ export function BroadsheetHeader() {
         const nextRole: UserRole | null = d.session?.role ?? null;
         const nextName: string | null = d.session?.name ?? null;
         const nextShopId: string | null = d.session?.shopId ?? null;
+        const nextParkId: string =
+          d.session?.assignedParkId || d.session?.parkId || "park-indiranagar-01";
+        const nextTvEnabled: boolean = d.tvBoardEnabled !== false;
         headerRoleCache.set(cacheKey, {
           role: nextRole,
           name: nextName,
           shopId: nextShopId,
+          parkId: nextParkId,
+          tvBoardEnabled: nextTvEnabled,
           ts: Date.now(),
         });
         setRole(nextRole);
         setUserName(nextName);
         setShopId(nextShopId);
+        setParkId(nextParkId);
+        setTvBoardEnabled(nextTvEnabled);
       })
       .catch(() => {});
   }, [scope]);
@@ -93,7 +126,15 @@ export function BroadsheetHeader() {
             match: "/menu",
           },
           { href: "/dashboard", label: "Dashboard", match: "/dashboard" },
-          { href: "/park/park-indiranagar-01/board", label: "TV Board", match: "/board" },
+          ...(tvBoardEnabled
+            ? [
+                {
+                  href: `/park/${encodeURIComponent(parkId)}/board`,
+                  label: "TV Board",
+                  match: "/board",
+                },
+              ]
+            : []),
         ]
         : role === "vendor"
           ? [
@@ -104,12 +145,26 @@ export function BroadsheetHeader() {
                 label: "Vendor Portal",
                 match: "/portal",
               },
-              { href: "/park/park-indiranagar-01/board?from=vendor", label: "TV Board", match: "/board" },
+              ...(tvBoardEnabled
+                ? [
+                    {
+                      href: `/park/${encodeURIComponent(parkId)}/board?from=vendor`,
+                      label: "TV Board",
+                      match: "/board",
+                    },
+                  ]
+                : []),
             ]
           : role === "super-admin"
-            ? [
-                { href: "/park/park-indiranagar-01/board?from=admin", label: "TV Board", match: "/board" },
-              ]
+            ? tvBoardEnabled
+              ? [
+                  {
+                    href: `/park/${encodeURIComponent(parkId)}/board?from=admin`,
+                    label: "TV Board",
+                    match: "/board",
+                  },
+                ]
+              : []
             : [];
 
   return (

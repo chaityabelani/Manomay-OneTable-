@@ -497,13 +497,16 @@ export async function listFoodParks(): Promise<FoodParkDTO[]> {
   const pool = await ensureSupabasePool();
   if (pool) {
     const { rows } = await pool.query("SELECT * FROM food_parks ORDER BY created_at ASC");
-    if (rows.length > 0) return rows.map(rowToPark);
+    if (rows.length > 0) {
+      return rows.map((r) => ({ ...rowToPark(r), tvBoardEnabled: true }));
+    }
   }
   await hydrateAdminFromStorage();
   const mem = getMemoryStore();
   return mem.parks.map((p) => ({
     ...p,
     platformFeePct: p.platformFeePct ?? mem.settings.platformFeePct,
+    tvBoardEnabled: p.tvBoardEnabled !== false,
   }));
 }
 
@@ -513,7 +516,7 @@ export async function getFoodPark(parkId = DEFAULT_PARK_ID): Promise<FoodParkDTO
     const { rows } = await pool.query("SELECT * FROM food_parks WHERE id = $1 LIMIT 1", [
       parkId,
     ]);
-    if (rows[0]) return rowToPark(rows[0]);
+    if (rows[0]) return { ...rowToPark(rows[0]), tvBoardEnabled: true };
   }
   await hydrateAdminFromStorage();
   const mem = getMemoryStore();
@@ -521,6 +524,7 @@ export async function getFoodPark(parkId = DEFAULT_PARK_ID): Promise<FoodParkDTO
   return {
     ...park,
     platformFeePct: mem.settings.platformFeePct ?? park.platformFeePct,
+    tvBoardEnabled: park.tvBoardEnabled !== false,
   };
 }
 

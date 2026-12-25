@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/auth";
 import {
   createSplitOrderGroup,
   ensureSupabasePool,
+  getFoodPark,
   getOrderById,
   getOrderGroupWithOrders,
   listOrders,
@@ -48,15 +49,18 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ group });
   }
 
-  const [orders, notifications, pool] = await Promise.all([
+  const [orders, notifications, pool, park] = await Promise.all([
     listOrders({ parkId, shopId, tableNumber }),
     listRecentNotifications(tableNumber, parkId),
     ensureSupabasePool(),
+    getFoodPark(parkId),
   ]);
 
   return NextResponse.json({
     orders,
     notifications,
+    parkName: park.name,
+    tvBoardEnabled: park.tvBoardEnabled !== false,
     mode: pool ? "supabase-postgres" : "demo-memory",
   });
 }

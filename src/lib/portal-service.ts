@@ -1218,6 +1218,28 @@ export async function updateFoodPark(
   return { ...park };
 }
 
+export async function toggleParkTvBoard(
+  parkId: string,
+  enabled: boolean,
+  actorName: string
+): Promise<FoodParkDTO | null> {
+  await hydrateAdminFromStorage(true);
+  const mem = getMemoryStore();
+  const park = mem.parks.find((p) => p.id === parkId);
+  if (!park) return null;
+
+  park.tvBoardEnabled = enabled;
+  await persistAdminToStorage();
+  await appendAuditLog({
+    actorRole: "super-admin",
+    actorName,
+    action: enabled ? "TV_BOARD_ENABLED" : "TV_BOARD_DISABLED",
+    targetId: park.id,
+    details: `${enabled ? "Connected" : "Disabled"} Hall TV Token Board for "${park.name}"`,
+  });
+  return { ...park, tvBoardEnabled: park.tvBoardEnabled !== false };
+}
+
 export async function deleteFoodPark(
   parkId: string,
   actorName: string

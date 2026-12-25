@@ -11,6 +11,7 @@ import {
   resolveVendorShopForLogin,
 } from "@/lib/auth-store";
 import { authenticateParkAdmin } from "@/lib/portal-service";
+import { getFoodPark } from "@/lib/data-service";
 import { resolveSupabaseAuthConfig } from "@/lib/supabase-auth";
 import type { UserRole } from "@/types/manomay";
 
@@ -28,8 +29,11 @@ export async function GET(req: NextRequest) {
   const scope = parseScopeParam(req.nextUrl.searchParams.get("scope"));
   const session = await getCurrentSession(scope);
   const sb = resolveSupabaseAuthConfig();
+  const targetParkId = session?.assignedParkId || session?.parkId;
+  const park = await getFoodPark(targetParkId).catch(() => null);
   return NextResponse.json({
     session,
+    tvBoardEnabled: park ? park.tvBoardEnabled !== false : true,
     supabaseAuthConfigured: Boolean(sb),
     supabaseProjectRef: sb?.projectRef ?? null,
   });

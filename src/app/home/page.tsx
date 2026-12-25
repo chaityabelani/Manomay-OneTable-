@@ -6,15 +6,16 @@ import { LiveTicketWidget } from "@/components/LiveTicketWidget";
 import { TableNumberInput } from "@/components/TableNumberInput";
 import { ThumbDock } from "@/components/ThumbDock";
 import { DEFAULT_PARK_ID } from "@/lib/seed";
-import { listShops } from "@/lib/data-service";
+import { getFoodPark, listShops } from "@/lib/data-service";
 import { signTableToken } from "@/lib/table-session";
 
 export const dynamic = "force-dynamic";
 
 export default async function BroadsheetHomePage() {
-  const [sampleSignedToken, shops] = await Promise.all([
+  const [sampleSignedToken, shops, park] = await Promise.all([
     Promise.resolve(signTableToken(DEFAULT_PARK_ID, "TBL-08")),
     listShops(),
+    getFoodPark(),
   ]);
 
   return (
@@ -95,20 +96,22 @@ export default async function BroadsheetHomePage() {
                 <ScanLine className="h-4 w-4 text-[#2D5A43]" />
               </Link>
 
-              <Link
-                href="/park/park-indiranagar-01/board"
-                className="broadsheet-card p-3 flex items-center justify-between group"
-              >
-                <div>
-                  <div className="mono-num text-[10px] uppercase tracking-wider text-[#6B645C]">
-                    HALL DISPLAY
+              {park.tvBoardEnabled !== false && (
+                <Link
+                  href="/park/park-indiranagar-01/board"
+                  className="broadsheet-card p-3 flex items-center justify-between group"
+                >
+                  <div>
+                    <div className="mono-num text-[10px] uppercase tracking-wider text-[#6B645C]">
+                      HALL DISPLAY
+                    </div>
+                    <div className="text-sm font-semibold text-[#1C1917]">
+                      TV Token Board
+                    </div>
                   </div>
-                  <div className="text-sm font-semibold text-[#1C1917]">
-                    TV Token Board
-                  </div>
-                </div>
-                <Tv className="h-4 w-4 text-[#C98A1C]" />
-              </Link>
+                  <Tv className="h-4 w-4 text-[#C98A1C]" />
+                </Link>
+              )}
             </div>
           </div>
 
