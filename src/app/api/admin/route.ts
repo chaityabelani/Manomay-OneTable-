@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import {
+  assignShopToFoodPark,
   getFoodPark,
   getShopById,
   listFoodParks,
@@ -11,6 +12,7 @@ import {
 } from "@/lib/data-service";
 import {
   addParkTables,
+  appendAuditLog,
   createFoodPark,
   createParkAdmin,
   deleteFoodPark,
@@ -109,6 +111,11 @@ const AdminActionSchema = z.discriminatedUnion("action", [
     status: z.enum(["pending_review", "verified", "rejected", "suspended"]),
   }),
   z.object({
+    action: z.literal("assign_vendor_park"),
+    shopId: z.string().min(1),
+    parkId: z.string().min(1),
+  }),
+  z.object({
     action: z.literal("toggle_ban"),
     userId: z.string().min(1),
     isBanned: z.boolean(),
@@ -199,6 +206,7 @@ export async function PATCH(req: NextRequest) {
     data.action === "update_park" ||
     data.action === "create_park_admin" ||
     data.action === "toggle_park_admin" ||
+    data.action === "assign_vendor_park" ||
     data.action === "update_settings" ||
     data.action === "toggle_ban"
   ) {
@@ -297,6 +305,24 @@ export async function PATCH(req: NextRequest) {
       auth.session.name
     );
     return NextResponse.json({ shop });
+  }
+
+  if (data.action === "assign_vendor_park") {
+    const moved = await assignShopToFoodPark(data.shopId, data.parkId);
+    if (!moved) {
+      return NextResponse.json(
+        { error: "Vendor stall or target Food Park not found." },
+        { status: 404 }
+      );
+    }
+    await appendAuditLog({
+      actorRole: "super-admin",
+      actorName: auth.session.name,
+      action: "VENDOR_PARK_ASSIGNED",
+      targetId: moved.shop.id,
+      details: `Bound ${moved.shop.name} (${moved.shop.stallNumber}) and dishes to ${moved.park.name} (${moved.park.id})`,
+    });
+    return NextResponse.json({ shop: moved.shop, park: moved.park });
   }
 
   if (data.action === "toggle_ban") {

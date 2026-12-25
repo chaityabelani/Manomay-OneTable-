@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import {
+  assignShopToFoodPark,
   getProductById,
+  listFoodParks,
   listProducts,
   listShops,
   resolveShopForSession,
@@ -34,16 +36,17 @@ export async function GET(req: NextRequest) {
         ? undefined
         : requestedShopId;
 
-  const [shops, products] = await Promise.all([
+  const [shops, products, parks] = await Promise.all([
     tenantShopId && auth.session.role === "vendor"
       ? resolveShopForSession({ ...auth.session, shopId: tenantShopId }).then(
           (s) => (s ? [s] : [])
         )
-      : listShops(),
+      : listShops("all"),
     listProducts({ shopId: tenantShopId, includeUnavailable: true }),
+    listFoodParks(),
   ]);
 
-  return NextResponse.json({ shops, products });
+  return NextResponse.json({ shops, products, parks });
 }
 
 export async function PATCH(req: NextRequest) {
@@ -98,9 +101,21 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ shop: updated });
     }
 
+    if (body.action === "set_park" && (vendorShopId || body.shopId) && body.parkId) {
+      const targetShopId = vendorShopId || String(body.shopId);
+      const moved = await assignShopToFoodPark(targetShopId, String(body.parkId));
+      if (!moved) {
+        return NextResponse.json(
+          { error: "Stall or target Food Park not found" },
+          { status: 404 }
+        );
+      }
+      return NextResponse.json({ shop: moved.shop, park: moved.park });
+    }
+
     if (body.action === "update_profile" && (vendorShopId || body.shopId)) {
       const targetShopId = vendorShopId || String(body.shopId);
-      const updated = await updateShopProfile(targetShopId, {
+      let updated = await updateShopProfile(targetShopId, {
         name: typeof body.name === "string" ? body.name : undefined,
         cuisine: typeof body.cuisine === "string" ? body.cuisine : undefined,
         tagline: typeof body.tagline === "string" ? body.tagline : undefined,
@@ -109,6 +124,12 @@ export async function PATCH(req: NextRequest) {
         isOpen: typeof body.isOpen === "boolean" ? body.isOpen : undefined,
         isVegOnly: typeof body.isVegOnly === "boolean" ? body.isVegOnly : undefined,
       });
+      if (typeof body.parkId === "string" && body.parkId.trim()) {
+        const moved = await assignShopToFoodPark(targetShopId, body.parkId.trim());
+        if (moved) {
+          updated = moved.shop;
+        }
+      }
       return NextResponse.json({ shop: updated });
     }
 

@@ -122,6 +122,7 @@ export async function supabaseCreateUser(input: {
   shopSlug?: string;
   stallNumber?: string;
   cuisine?: string;
+  parkId?: string;
 }): Promise<
   | { skipped: true }
   | { skipped: false; ok: true; user: SupabaseAuthenticatedUser }
@@ -151,7 +152,7 @@ export async function supabaseCreateUser(input: {
         shopSlug: input.shopSlug,
         stallNumber: input.stallNumber,
         cuisine: input.cuisine,
-        parkId: DEFAULT_PARK_ID,
+        parkId: input.parkId || DEFAULT_PARK_ID,
       },
     }),
     cache: "no-store",
@@ -202,7 +203,7 @@ export async function supabaseCreateUser(input: {
       shopSlug: input.shopSlug,
       stallNumber: input.stallNumber,
       cuisine: input.cuisine,
-      parkId: DEFAULT_PARK_ID,
+      parkId: input.parkId || DEFAULT_PARK_ID,
     },
   };
 }

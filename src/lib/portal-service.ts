@@ -1,6 +1,7 @@
 import {
   ensureSupabasePool,
   getMemoryStore,
+  getShopById,
   hydrateAdminFromStorage,
   hydrateCatalogFromStorage,
   hydrateOrdersFromStorage,
@@ -374,9 +375,16 @@ export async function createVendorProduct(input: {
   imageUrl?: string;
 }): Promise<ProductDTO> {
   const cleanImageUrl = input.imageUrl?.trim() || undefined;
+  const pool = await ensureSupabasePool();
+  if (!pool) {
+    await hydrateCatalogFromStorage(true);
+  }
+  const shop = await getShopById(input.shopId);
+  const resolvedParkId = shop?.parkId || DEFAULT_PARK_ID;
+
   const product: ProductDTO = {
     id: `prod-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-    parkId: DEFAULT_PARK_ID,
+    parkId: resolvedParkId,
     shopId: input.shopId,
     name: input.name.trim(),
     description: input.description?.trim() || "Freshly prepared at stall counter.",
@@ -396,7 +404,6 @@ export async function createVendorProduct(input: {
     isHidden: false,
   };
 
-  const pool = await ensureSupabasePool();
   if (pool) {
     await pool.query(
       `INSERT INTO products (id, park_id, shop_id, name, description, category, price, stock_count, is_veg, is_available, estimated_prep_minutes, spice_level, is_jain_available, modifiers, tags, image_url, verified_by_vendor)
@@ -422,7 +429,6 @@ export async function createVendorProduct(input: {
       ]
     );
   } else {
-    await hydrateCatalogFromStorage(true);
     getMemoryStore().products.unshift(product);
     await persistCatalogToStorage();
   }
@@ -435,7 +441,7 @@ export async function updateVendorProduct(
 ): Promise<ProductDTO | null> {
   const pool = await ensureSupabasePool();
   if (pool) {
-    const existing = (await listProducts({ includeUnavailable: true })).find(
+    const existing = (await listProducts({ parkId: "all", includeUnavailable: true })).find(
       (p) => p.id === productId
     );
     if (!existing) return null;
@@ -613,7 +619,7 @@ export async function getVendorLedgerSummary(shopId: string): Promise<{
 }> {
   const [orders, shops, payouts] = await Promise.all([
     listOrders({ shopId: shopId === "all" ? undefined : shopId }),
-    listShops(),
+    listShops("all"),
     listPayoutRequests(shopId),
   ]);
 

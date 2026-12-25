@@ -1,12 +1,13 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { Plus, Power, Save, Tag, Trash2, Upload, Wallet } from "lucide-react";
 import { DietMark } from "@/components/DietMark";
 import { FoodThumbnail } from "@/components/FoodThumbnail";
 import type {
   CouponDTO,
+  FoodParkDTO,
   PayoutRequestDTO,
   ProductDTO,
   ShopDTO,
@@ -14,9 +15,11 @@ import type {
 
 export default function VendorProfileSettingsPage() {
   const { vendor_id } = useParams<{ vendor_id: string }>();
+  const router = useRouter();
   const vendorId = decodeURIComponent(vendor_id);
 
   const [shop, setShop] = useState<ShopDTO | null>(null);
+  const [parks, setParks] = useState<FoodParkDTO[]>([]);
   const [products, setProducts] = useState<ProductDTO[]>([]);
   const [coupons, setCoupons] = useState<CouponDTO[]>([]);
   const [payouts, setPayouts] = useState<PayoutRequestDTO[]>([]);
@@ -29,6 +32,7 @@ export default function VendorProfileSettingsPage() {
   const [tagline, setTagline] = useState("");
   const [bio, setBio] = useState("");
   const [slug, setSlug] = useState("");
+  const [parkId, setParkId] = useState("");
   const [isOpen, setIsOpen] = useState(true);
 
   // Add Dish fields
@@ -57,6 +61,7 @@ export default function VendorProfileSettingsPage() {
     ]);
     if (catRes.ok) {
       const cat = await catRes.json();
+      setParks(cat.parks ?? []);
       const s: ShopDTO | undefined = cat.shops?.[0];
       if (s) {
         setShop(s);
@@ -65,6 +70,7 @@ export default function VendorProfileSettingsPage() {
         setTagline(s.tagline);
         setBio(s.bio || "");
         setSlug(s.slug || s.id);
+        setParkId(s.parkId);
         setIsOpen(s.isOpen);
       }
       setProducts(cat.products ?? []);
@@ -102,12 +108,14 @@ export default function VendorProfileSettingsPage() {
         tagline,
         bio,
         slug,
+        parkId: parkId || undefined,
         isOpen,
       }),
     });
     if (res.ok) {
-      setNotice("Stall profile & public SEO settings saved.");
+      setNotice("Stall profile, Food Park assignment & SEO settings saved.");
       void loadAll();
+      router.refresh();
     }
   };
 
@@ -293,7 +301,7 @@ export default function VendorProfileSettingsPage() {
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
           <div>
             <label className="block mono-num text-[10px] uppercase text-[#6B645C] mb-1">
               Stall Name
@@ -327,6 +335,22 @@ export default function VendorProfileSettingsPage() {
               onChange={(e) => setSlug(e.target.value)}
               className="mono-num w-full rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 py-2"
             />
+          </div>
+          <div>
+            <label className="block mono-num text-[10px] uppercase text-[#6B645C] mb-1">
+              Assigned Food Park
+            </label>
+            <select
+              value={parkId}
+              onChange={(e) => setParkId(e.target.value)}
+              className="mono-num w-full rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 py-2 font-medium"
+            >
+              {parks.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} · {p.city}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 

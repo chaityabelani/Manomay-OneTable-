@@ -12,6 +12,7 @@ import {
 } from "@/lib/auth-store";
 import { authenticateParkAdmin } from "@/lib/portal-service";
 import { getFoodPark } from "@/lib/data-service";
+import { DEFAULT_PARK_ID } from "@/lib/seed";
 import { resolveSupabaseAuthConfig } from "@/lib/supabase-auth";
 import type { UserRole } from "@/types/manomay";
 
@@ -192,6 +193,7 @@ export async function POST(req: NextRequest) {
         name: authResult.user.name,
         shopId: resolvedShopId,
         shopName: authResult.user.shopName,
+        parkId: authResult.user.parkId,
         redirectTo:
           authResult.user.role === "vendor"
             ? `/portal/${encodeURIComponent(resolvedShopId!)}/dashboard`
@@ -260,7 +262,7 @@ export async function POST(req: NextRequest) {
     shopSlug: matchedShop?.slug,
     stallNumber: matchedShop?.stallNumber,
     cuisine: matchedShop?.cuisine,
-    parkId: "park-indiranagar-01",
+    parkId: matchedShop?.parkId || DEFAULT_PARK_ID,
   });
 
   const res = NextResponse.json({
@@ -269,6 +271,7 @@ export async function POST(req: NextRequest) {
     name: resolvedName,
     shopId: assignedShopId,
     shopName: matchedShop?.name,
+    parkId: matchedShop?.parkId || DEFAULT_PARK_ID,
     redirectTo:
       role === "vendor"
         ? `/portal/${encodeURIComponent(assignedShopId!)}/dashboard`

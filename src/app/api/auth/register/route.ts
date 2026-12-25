@@ -13,6 +13,7 @@ const RegisterSchema = z.object({
   phone: z.string().optional(),
   stallName: z.string().optional(),
   cuisine: z.string().optional(),
+  parkId: z.string().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -66,6 +67,7 @@ export async function POST(req: NextRequest) {
         role: result.user.role,
         name: result.user.name,
         shopId: result.user.shopId,
+        parkId: result.user.parkId,
         redirectTo,
       },
       { status: 201 }

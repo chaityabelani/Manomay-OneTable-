@@ -534,15 +534,18 @@ export async function getFoodPark(
 export async function listShops(parkId = DEFAULT_PARK_ID): Promise<ShopDTO[]> {
   const pool = await ensureSupabasePool();
   if (pool) {
-    const { rows } = await pool.query(
-      "SELECT * FROM shops WHERE park_id = $1 ORDER BY stall_number ASC",
-      [parkId]
-    );
+    const { rows } =
+      parkId === "all"
+        ? await pool.query("SELECT * FROM shops ORDER BY stall_number ASC")
+        : await pool.query(
+            "SELECT * FROM shops WHERE park_id = $1 ORDER BY stall_number ASC",
+            [parkId]
+          );
     return rows.map(rowToShop);
   }
   await hydrateCatalogFromStorage();
   return getMemoryStore()
-    .shops.filter((s) => s.parkId === parkId)
+    .shops.filter((s) => parkId === "all" || s.parkId === parkId)
     .sort((a, b) => a.stallNumber.localeCompare(b.stallNumber));
 }
 
@@ -705,11 +708,15 @@ export async function listProducts(filters?: {
   vegOnly?: boolean;
   includeUnavailable?: boolean;
 }): Promise<ProductDTO[]> {
-  const parkId = filters?.parkId ?? DEFAULT_PARK_ID;
+  const parkId = filters?.parkId ?? (filters?.shopId ? "all" : DEFAULT_PARK_ID);
   const pool = await ensureSupabasePool();
   if (pool) {
-    const clauses = ["park_id = $1"];
-    const values: unknown[] = [parkId];
+    const clauses: string[] = [];
+    const values: unknown[] = [];
+    if (parkId !== "all") {
+      values.push(parkId);
+      clauses.push(`park_id = $${values.length}`);
+    }
     if (filters?.shopId) {
       values.push(filters.shopId);
       clauses.push(`shop_id = $${values.length}`);
@@ -720,8 +727,9 @@ export async function listProducts(filters?: {
     if (!filters?.includeUnavailable) {
       clauses.push("is_available = TRUE");
     }
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
     const { rows } = await pool.query(
-      `SELECT * FROM products WHERE ${clauses.join(" AND ")} ORDER BY created_at DESC`,
+      `SELECT * FROM products ${where} ORDER BY created_at DESC`,
       values
     );
     return rows.map(rowToProduct);
@@ -729,7 +737,7 @@ export async function listProducts(filters?: {
 
   await hydrateCatalogFromStorage();
   return getMemoryStore().products.filter((p) => {
-    if (p.parkId !== parkId) return false;
+    if (parkId !== "all" && p.parkId !== parkId) return false;
     if (filters?.shopId && p.shopId !== filters.shopId) return false;
     if (filters?.vegOnly && !p.isVeg) return false;
     if (!filters?.includeUnavailable && !p.isAvailable) return false;
@@ -865,6 +873,46 @@ export async function updateShopProfile(
   if (typeof patch.isVegOnly === "boolean") shop.isVegOnly = patch.isVegOnly;
   await persistCatalogToStorage();
   return { ...shop };
+}
+
+/**
+ * Binds or migrates an existing vendor stall and all of its catalog dishes
+ * to a specific Food Park so menu filtering and multi-park governance stay in sync.
+ */
+export async function assignShopToFoodPark(
+  shopId: string,
+  parkId: string
+): Promise<{ shop: ShopDTO; park: FoodParkDTO } | null> {
+  const parks = await listFoodParks();
+  const targetPark = parks.find((p) => p.id === parkId);
+  if (!targetPark) return null;
+
+  const pool = await ensureSupabasePool();
+  if (pool) {
+    const { rows } = await pool.query(
+      "UPDATE shops SET park_id = $2 WHERE id = $1 RETURNING *",
+      [shopId, targetPark.id]
+    );
+    if (!rows[0]) return null;
+    await pool.query("UPDATE products SET park_id = $2 WHERE shop_id = $1", [
+      shopId,
+      targetPark.id,
+    ]);
+    return { shop: rowToShop(rows[0]), park: targetPark };
+  }
+
+  await hydrateCatalogFromStorage(true);
+  const mem = getMemoryStore();
+  const shop = mem.shops.find((s) => s.id === shopId);
+  if (!shop) return null;
+  shop.parkId = targetPark.id;
+  for (const product of mem.products) {
+    if (product.shopId === shopId) {
+      product.parkId = targetPark.id;
+    }
+  }
+  await persistCatalogToStorage();
+  return { shop: { ...shop }, park: targetPark };
 }
 
 export async function publishVerifiedProducts(
@@ -1380,11 +1428,16 @@ export async function listOrders(filters?: {
   shopId?: string;
   tableNumber?: string;
 }): Promise<OrderDTO[]> {
-  const parkId = filters?.parkId ?? DEFAULT_PARK_ID;
+  const parkId =
+    filters?.parkId ?? (filters?.shopId && filters.shopId !== "all" ? "all" : DEFAULT_PARK_ID);
   const pool = await ensureSupabasePool();
   if (pool) {
-    const clauses = ["park_id = $1"];
-    const values: unknown[] = [parkId];
+    const clauses: string[] = [];
+    const values: unknown[] = [];
+    if (parkId !== "all") {
+      values.push(parkId);
+      clauses.push(`park_id = $${values.length}`);
+    }
     if (filters?.shopId && filters.shopId !== "all") {
       values.push(filters.shopId);
       clauses.push(`shop_id = $${values.length}`);
@@ -1393,8 +1446,9 @@ export async function listOrders(filters?: {
       values.push(normalizeTableCode(filters.tableNumber));
       clauses.push(`table_number = $${values.length}`);
     }
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
     const { rows } = await pool.query(
-      `SELECT * FROM orders WHERE ${clauses.join(" AND ")} ORDER BY created_at DESC LIMIT 100`,
+      `SELECT * FROM orders ${where} ORDER BY created_at DESC LIMIT 100`,
       values
     );
     return rows.map(rowToOrder);
@@ -1402,7 +1456,7 @@ export async function listOrders(filters?: {
 
   await hydrateOrdersFromStorage();
   return getMemoryStore().orders.filter((o) => {
-    if (o.parkId !== parkId) return false;
+    if (parkId !== "all" && o.parkId !== parkId) return false;
     if (filters?.shopId && filters.shopId !== "all" && o.shopId !== filters.shopId) return false;
     if (
       filters?.tableNumber &&

@@ -477,6 +477,33 @@ export function AdminControlClient({
     }
   };
 
+  const assignVendorPark = async (shopId: string, nextParkId: string) => {
+    setErrorNotice(null);
+    setBusyAction(true);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "assign_vendor_park",
+          shopId,
+          parkId: nextParkId,
+        }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorNotice(d.error || "Failed to assign vendor to Food Park.");
+        return;
+      }
+      setNotice(
+        `${d.shop?.name || shopId} moved to ${d.park?.name || nextParkId} along with its dishes.`
+      );
+      await loadAdmin(park.id);
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
   const toggleBan = async (userId: string, isBanned: boolean) => {
     setErrorNotice(null);
     setBusyAction(true);
@@ -1542,7 +1569,22 @@ export function AdminControlClient({
                         </strong>
                       </div>
                     </div>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {isOwner && parks.length > 0 && (
+                        <select
+                          aria-label={`Assign ${shop.name} to Food Park`}
+                          disabled={busyAction}
+                          value={shop.parkId}
+                          onChange={(e) => assignVendorPark(shop.id, e.target.value)}
+                          className="mono-num rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] px-2.5 py-1.5 text-xs font-medium text-[#1E1B18] focus:outline-none disabled:opacity-60"
+                        >
+                          {parks.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                       {(["verified", "pending_review", "suspended"] as VerificationStatus[]).map(
                         (st) => (
                           <button

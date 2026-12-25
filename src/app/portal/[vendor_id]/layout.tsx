@@ -2,7 +2,7 @@ import React from "react";
 import { notFound, redirect } from "next/navigation";
 import { VendorPortalShell } from "@/components/VendorPortalShell";
 import { getCurrentSession } from "@/lib/auth";
-import { resolveShopForSession } from "@/lib/data-service";
+import { getFoodPark, resolveShopForSession } from "@/lib/data-service";
 
 export const dynamic = "force-dynamic";
 
@@ -38,5 +38,11 @@ export default async function VendorPortalLayout({
     notFound();
   }
 
-  return <VendorPortalShell shop={shop}>{children}</VendorPortalShell>;
+  const park = await getFoodPark(shop.parkId);
+
+  return (
+    <VendorPortalShell shop={shop} parkName={park.name}>
+      {children}
+    </VendorPortalShell>
+  );
 }

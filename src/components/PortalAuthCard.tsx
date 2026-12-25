@@ -7,6 +7,7 @@ import {
   ArrowRight,
   KeyRound,
   Mail,
+  MapPin,
   Phone,
   Store,
   User,
@@ -30,9 +31,20 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
   const [phone, setPhone] = useState("");
   const [stallName, setStallName] = useState("");
   const [cuisine, setCuisine] = useState("");
+  const [selectedParkId, setSelectedParkId] = useState("");
+  const [parkOptions, setParkOptions] = useState<
+    Array<{ id: string; name: string; city: string; address: string }>
+  >([]);
   const [selectedVendorShopId, setSelectedVendorShopId] = useState("auto");
   const [vendorOptions, setVendorOptions] = useState<
-    Array<{ id: string; stallNumber: string; name: string; cuisine: string }>
+    Array<{
+      id: string;
+      parkId?: string;
+      parkName?: string;
+      stallNumber: string;
+      name: string;
+      cuisine: string;
+    }>
   >([]);
   const [submitting, setSubmitting] = useState(false);
   const [supabaseAuthActive, setSupabaseAuthActive] = useState(false);
@@ -59,14 +71,20 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
         if (d?.supabaseAuthConfigured) setSupabaseAuthActive(true);
       })
       .catch(() => {});
-    if (!isVendor || isSignup) return;
+    if (!isVendor) return;
     fetch("/api/vendors/options")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
+        if (Array.isArray(d?.parks)) {
+          setParkOptions(d.parks);
+          if (d.parks[0]?.id) {
+            setSelectedParkId((prev) => prev || d.parks[0].id);
+          }
+        }
         if (d?.shops) setVendorOptions(d.shops);
       })
       .catch(() => {});
-  }, [isVendor, isSignup]);
+  }, [isVendor]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,6 +103,7 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
             phone: phone.trim() || undefined,
             stallName: isVendor ? stallName.trim() : undefined,
             cuisine: isVendor ? cuisine.trim() : undefined,
+            parkId: isVendor && selectedParkId ? selectedParkId : undefined,
           }
         : {
             role,
@@ -218,37 +237,68 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
               )}
 
               {isSignup && isVendor && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block mono-num text-[11px] uppercase text-[#6B645C] mb-1">
-                      Stall / Kitchen Name
-                    </label>
-                    <div className="min-h-[44px] flex items-center gap-2 rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3">
-                      <Utensils className="h-4 w-4 text-[#C84B31] shrink-0" />
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block mono-num text-[11px] uppercase text-[#6B645C] mb-1">
+                        Stall / Kitchen Name
+                      </label>
+                      <div className="min-h-[44px] flex items-center gap-2 rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3">
+                        <Utensils className="h-4 w-4 text-[#C84B31] shrink-0" />
+                        <input
+                          type="text"
+                          required
+                          minLength={2}
+                          value={stallName}
+                          onChange={(e) => setStallName(e.target.value)}
+                          placeholder="Spice Route Kitchen"
+                          className="w-full bg-transparent text-sm focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block mono-num text-[11px] uppercase text-[#6B645C] mb-1">
+                        Cuisine Type
+                      </label>
                       <input
                         type="text"
-                        required
-                        minLength={2}
-                        value={stallName}
-                        onChange={(e) => setStallName(e.target.value)}
-                        placeholder="Spice Route Kitchen"
-                        className="w-full bg-transparent text-sm focus:outline-none"
+                        value={cuisine}
+                        onChange={(e) => setCuisine(e.target.value)}
+                        placeholder="North Indian · Street Food"
+                        className="min-h-[44px] w-full rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 text-sm focus:outline-none"
                       />
                     </div>
                   </div>
                   <div>
                     <label className="block mono-num text-[11px] uppercase text-[#6B645C] mb-1">
-                      Cuisine Type
+                      Assigned Food Park
                     </label>
-                    <input
-                      type="text"
-                      value={cuisine}
-                      onChange={(e) => setCuisine(e.target.value)}
-                      placeholder="North Indian · Street Food"
-                      className="min-h-[44px] w-full rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 text-sm focus:outline-none"
-                    />
+                    <div className="min-h-[44px] flex items-center gap-2 rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3">
+                      <MapPin className="h-4 w-4 text-[#2D5A43] shrink-0" />
+                      <select
+                        required
+                        value={selectedParkId}
+                        onChange={(e) => setSelectedParkId(e.target.value)}
+                        className="w-full bg-transparent mono-num text-xs font-medium focus:outline-none py-2"
+                      >
+                        {parkOptions.length === 0 ? (
+                          <option value="park-indiranagar-01">
+                            Manomay Food Park · Indiranagar
+                          </option>
+                        ) : (
+                          parkOptions.map((park) => (
+                            <option key={park.id} value={park.id}>
+                              {park.name} · {park.city}
+                            </option>
+                          ))
+                        )}
+                      </select>
+                    </div>
+                    <p className="mt-1 mono-num text-[10px] text-[#6B645C]">
+                      Binds your stall and dishes to this specific Food Park menu.
+                    </p>
                   </div>
-                </div>
+                </>
               )}
 
               <div>
@@ -303,6 +353,7 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
                     {vendorOptions.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.stallNumber} · {s.name}
+                        {s.parkName ? ` (${s.parkName})` : ""}
                       </option>
                     ))}
                   </select>

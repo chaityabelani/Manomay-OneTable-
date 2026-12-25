@@ -19,10 +19,11 @@ import type { ShopDTO } from "@/types/manomay";
 
 interface VendorPortalShellProps {
   shop: ShopDTO;
+  parkName?: string;
   children: React.ReactNode;
 }
 
-export function VendorPortalShell({ shop, children }: VendorPortalShellProps) {
+export function VendorPortalShell({ shop, parkName, children }: VendorPortalShellProps) {
   const pathname = usePathname();
   const basePath = `/portal/${encodeURIComponent(shop.id)}`;
   const { orders } = useVendorOrders(shop.id);
@@ -90,9 +91,17 @@ export function VendorPortalShell({ shop, children }: VendorPortalShellProps) {
               </div>
             </div>
 
-            <div className="flex items-center justify-between text-[11px] mono-num border-y border-[#EAE4DA] py-2">
-              <span className="text-[#6B645C]">TENANT ID</span>
-              <span className="font-semibold text-[#1E1B18]">{shop.id}</span>
+            <div className="space-y-1.5 text-[11px] mono-num border-y border-[#EAE4DA] py-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[#6B645C]">TENANT ID</span>
+                <span className="font-semibold text-[#1E1B18]">{shop.id}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#6B645C]">FOOD PARK</span>
+                <span className="font-semibold text-[#2D5A43] truncate">
+                  {parkName || shop.parkId}
+                </span>
+              </div>
             </div>
 
             <nav aria-label="Vendor portal navigation" className="grid grid-cols-2 lg:grid-cols-1 gap-1.5">

@@ -3,6 +3,7 @@ import {
   getMemoryStore,
   getShopById,
   hydrateCatalogFromStorage,
+  listFoodParks,
   listShops,
   persistCatalogToStorage,
 } from "@/lib/data-service";
@@ -36,7 +37,7 @@ export async function resolveVendorShopForLogin(
     if (explicit) return explicit;
   }
 
-  const shops = await listShops();
+  const shops = await listShops("all");
   if (email) {
     const lower = email.trim().toLowerCase();
     const localPart = lower.split("@")[0] || lower;
@@ -71,6 +72,7 @@ export async function registerAccount(input: {
   phone?: string;
   stallName?: string;
   cuisine?: string;
+  parkId?: string;
 }): Promise<
   | { ok: true; user: RegisteredAuthUser }
   | { ok: false; status: number; error: string }
@@ -78,6 +80,19 @@ export async function registerAccount(input: {
   const normalizedEmail = input.email.trim().toLowerCase();
   const cleanName = input.name.trim();
   const passwordHash = await hashPassword(input.password);
+
+  const parks = await listFoodParks();
+  const requestedPark = input.parkId
+    ? parks.find((p) => p.id === input.parkId)
+    : undefined;
+  if (input.role === "vendor" && input.parkId && !requestedPark) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Selected Food Park was not found.",
+    };
+  }
+  const resolvedParkId = requestedPark?.id || parks[0]?.id || DEFAULT_PARK_ID;
 
   // Precompute stall identity for vendor registrations so Supabase Auth metadata & local/DB stay synced
   let shopId: string | undefined;
@@ -110,6 +125,7 @@ export async function registerAccount(input: {
     shopSlug,
     stallNumber,
     cuisine: resolvedCuisine,
+    parkId: resolvedParkId,
   });
   if (!sbSignup.skipped && !sbSignup.ok) {
     return { ok: false, status: sbSignup.status, error: sbSignup.error };
@@ -145,7 +161,7 @@ export async function registerAccount(input: {
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, FALSE, TRUE, 'verified')`,
           [
             shopId,
-            DEFAULT_PARK_ID,
+            resolvedParkId,
             shopSlug,
             stallNumber,
             shopName,
@@ -167,7 +183,7 @@ export async function registerAccount(input: {
           input.phone?.trim() || "",
           input.role,
           shopId ?? null,
-          DEFAULT_PARK_ID,
+          resolvedParkId,
         ]
       );
 
@@ -184,7 +200,7 @@ export async function registerAccount(input: {
           shopSlug,
           stallNumber,
           cuisine: resolvedCuisine,
-          parkId: DEFAULT_PARK_ID,
+          parkId: resolvedParkId,
         },
       };
     } catch (err) {
@@ -210,7 +226,7 @@ export async function registerAccount(input: {
   if (input.role === "vendor" && shopId && shopName && shopSlug && stallNumber) {
     mem.shops.push({
       id: shopId,
-      parkId: DEFAULT_PARK_ID,
+      parkId: resolvedParkId,
       slug: shopSlug,
       stallNumber,
       name: shopName,
@@ -259,7 +275,7 @@ export async function registerAccount(input: {
       shopSlug,
       stallNumber,
       cuisine: resolvedCuisine,
-      parkId: DEFAULT_PARK_ID,
+      parkId: resolvedParkId,
     },
   };
 }
@@ -285,7 +301,21 @@ export async function authenticateRegisteredUser(input: {
     if (!sbLogin.ok) {
       return { found: true, ok: false, status: sbLogin.status, error: sbLogin.error };
     }
-    return { found: true, ok: true, user: sbLogin.user };
+    const liveShop = sbLogin.user.shopId
+      ? await getShopById(sbLogin.user.shopId)
+      : null;
+    return {
+      found: true,
+      ok: true,
+      user: {
+        ...sbLogin.user,
+        shopName: liveShop?.name || sbLogin.user.shopName,
+        shopSlug: liveShop?.slug || sbLogin.user.shopSlug,
+        stallNumber: liveShop?.stallNumber || sbLogin.user.stallNumber,
+        cuisine: liveShop?.cuisine || sbLogin.user.cuisine,
+        parkId: liveShop?.parkId || sbLogin.user.parkId,
+      },
+    };
   }
 
   const pool = await ensureSupabasePool();
@@ -293,7 +323,7 @@ export async function authenticateRegisteredUser(input: {
   if (pool) {
     const { rows } = await pool.query(
       `SELECT u.id, u.name, u.email, u.password_hash, u.role, u.shop_id, u.park_id, u.is_banned,
-              s.name AS shop_name, s.slug AS shop_slug, s.stall_number, s.cuisine
+              s.name AS shop_name, s.slug AS shop_slug, s.stall_number, s.cuisine, s.park_id AS shop_park_id
        FROM users u
        LEFT JOIN shops s ON s.id = u.shop_id
        WHERE LOWER(u.email) = $1 LIMIT 1`,
@@ -341,7 +371,11 @@ export async function authenticateRegisteredUser(input: {
         shopSlug: row.shop_slug ? String(row.shop_slug) : undefined,
         stallNumber: row.stall_number ? String(row.stall_number) : undefined,
         cuisine: row.cuisine ? String(row.cuisine) : undefined,
-        parkId: row.park_id ? String(row.park_id) : DEFAULT_PARK_ID,
+        parkId: row.shop_park_id
+          ? String(row.shop_park_id)
+          : row.park_id
+            ? String(row.park_id)
+            : DEFAULT_PARK_ID,
       },
     };
   }
@@ -394,7 +428,7 @@ export async function authenticateRegisteredUser(input: {
       shopSlug: shop?.slug,
       stallNumber: shop?.stallNumber,
       cuisine: shop?.cuisine,
-      parkId: DEFAULT_PARK_ID,
+      parkId: shop?.parkId || DEFAULT_PARK_ID,
     },
   };
 }
