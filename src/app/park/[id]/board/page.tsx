@@ -12,6 +12,28 @@ export default function ParkTvBoardPage({
 }) {
   const { id } = use(params);
   const [orders, setOrders] = useState<OrderDTO[]>([]);
+  const [exitHref, setExitHref] = useState("/");
+
+  useEffect(() => {
+    const from = new URLSearchParams(window.location.search).get("from");
+    if (from === "admin") {
+      setExitHref("/admin");
+      return;
+    }
+    if (from === "vendor") {
+      setExitHref("/vendor");
+      return;
+    }
+    fetch("/api/auth/role")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const role = d?.session?.role;
+        if (role === "super-admin") setExitHref("/admin");
+        else if (role === "vendor") setExitHref("/vendor");
+        else if (role === "customer") setExitHref("/home");
+      })
+      .catch(() => {});
+  }, []);
 
   const fetchBoard = async () => {
     const res = await fetch(`/api/orders?parkId=${encodeURIComponent(id)}`);
@@ -58,7 +80,7 @@ export default function ParkTvBoardPage({
           </h1>
         </div>
         <Link
-          href="/"
+          href={exitHref}
           className="stamp-btn inline-flex items-center gap-1.5 bg-[#FCFBF7] px-3.5 py-2 text-xs font-semibold"
         >
           <ArrowLeft className="h-3.5 w-3.5" />

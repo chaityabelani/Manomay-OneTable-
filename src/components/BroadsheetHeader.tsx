@@ -95,23 +95,23 @@ export function BroadsheetHeader() {
           { href: "/dashboard", label: "Dashboard", match: "/dashboard" },
           { href: "/park/park-indiranagar-01/board", label: "TV Board", match: "/board" },
         ]
-      : role === "vendor"
-        ? [
-            {
-              href: shopId
-                ? `/portal/${encodeURIComponent(shopId)}/dashboard`
-                : "/signup/vendor",
-              label: "Vendor Portal",
-              match: "/portal",
-            },
-            { href: "/park/park-indiranagar-01/board", label: "TV Board", match: "/board" },
-          ]
-        : role === "super-admin"
+        : role === "vendor"
           ? [
-              { href: "/admin", label: "Admin Center", match: "/admin" },
-              { href: "/park/park-indiranagar-01/board", label: "TV Board", match: "/board" },
+              {
+                href: shopId
+                  ? `/portal/${encodeURIComponent(shopId)}/dashboard`
+                  : "/signup/vendor",
+                label: "Vendor Portal",
+                match: "/portal",
+              },
+              { href: "/park/park-indiranagar-01/board?from=vendor", label: "TV Board", match: "/board" },
             ]
-          : [];
+          : role === "super-admin"
+            ? [
+                { href: "/admin", label: "Admin Center", match: "/admin" },
+                { href: "/park/park-indiranagar-01/board?from=admin", label: "TV Board", match: "/board" },
+              ]
+            : [];
 
   return (
     <header className="border-b border-[#EAE4DA] bg-[#FAF8F4]">

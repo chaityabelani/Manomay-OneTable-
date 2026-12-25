@@ -133,10 +133,14 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
 
       const fallbackDest =
         data.redirectTo || ROLE_CONFIG[selectedRole].defaultDest;
-      const dest =
-        nextPath && (!required || required === selectedRole) && selectedRole !== "vendor"
-          ? nextPath
-          : fallbackDest;
+      const canHonorNext =
+        Boolean(nextPath) &&
+        (!required || required === selectedRole) &&
+        selectedRole !== "vendor" &&
+        (selectedRole !== "super-admin" ||
+          nextPath!.startsWith("/admin") ||
+          nextPath!.startsWith("/park"));
+      const dest = canHonorNext ? nextPath! : fallbackDest;
       window.location.assign(dest);
     } finally {
       setSubmitting(false);

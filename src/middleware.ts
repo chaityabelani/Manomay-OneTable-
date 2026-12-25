@@ -34,7 +34,7 @@ const ROLE_RULES: Array<{ prefix: string; allowedRoles: string[] }> = [
   { prefix: "/portal", allowedRoles: ["vendor"] },
   { prefix: "/admin", allowedRoles: ["super-admin"] },
   { prefix: "/park", allowedRoles: ["customer", "vendor", "super-admin"] },
-  { prefix: "/home", allowedRoles: ["customer", "vendor", "super-admin"] },
+  { prefix: "/home", allowedRoles: ["customer"] },
 ];
 
 async function readJwtToken(
@@ -99,6 +99,20 @@ export async function middleware(req: NextRequest) {
   }
 
   if (matched && !matched.allowedRoles.includes(role)) {
+    if (role === "super-admin") {
+      const adminHome = req.nextUrl.clone();
+      adminHome.pathname = "/admin";
+      adminHome.search = "";
+      return NextResponse.redirect(adminHome);
+    }
+    if (role === "vendor") {
+      const vendorHome = req.nextUrl.clone();
+      vendorHome.pathname = shopId
+        ? `/portal/${encodeURIComponent(shopId)}/dashboard`
+        : "/signup/vendor";
+      vendorHome.search = "";
+      return NextResponse.redirect(vendorHome);
+    }
     const loginUrl = req.nextUrl.clone();
     loginUrl.pathname = "/";
     loginUrl.searchParams.set("required", matched.allowedRoles[0]);

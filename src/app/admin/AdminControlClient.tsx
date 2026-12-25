@@ -1,12 +1,13 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import Link from "next/link";
 import {
   Activity,
   Ban,
   BarChart3,
+  Check,
   CheckCircle2,
+  Copy,
   Database,
   Download,
   QrCode,
@@ -94,8 +95,22 @@ export function AdminControlClient({
   );
   const [refreshing, setRefreshing] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
+  const [copiedTable, setCopiedTable] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
+
+  const copySignedTableLink = async (table: string, href: string) => {
+    try {
+      const fullUrl =
+        typeof window !== "undefined" ? `${window.location.origin}${href}` : href;
+      await navigator.clipboard.writeText(fullUrl);
+      setCopiedTable(table);
+      setNotice(`Copied HMAC-signed QR URL for ${table} (share with table diner).`);
+      setTimeout(() => setCopiedTable((prev) => (prev === table ? null : prev)), 2500);
+    } catch {
+      setErrorNotice("Clipboard access blocked by browser.");
+    }
+  };
 
   const loadAdmin = async () => {
     setRefreshing(true);
@@ -450,7 +465,7 @@ export function AdminControlClient({
               <span>{refreshing ? "Refreshing…" : "Refresh Live Data"}</span>
             </button>
             <a
-              href="/api/vendor/export?shopId=all"
+              href="/api/admin/export"
               className="stamp-btn w-full inline-flex items-center justify-center gap-1.5 bg-[#1E1B18] text-[#FAF8F4] py-2 text-xs font-semibold"
             >
               <Download className="h-3.5 w-3.5" />
@@ -510,26 +525,42 @@ export function AdminControlClient({
                 </h2>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {signedTableLinks.map((item) => (
-                  <div
-                    key={item.table}
-                    className="rounded-[4px] border border-[#EAE4DA] bg-[#FAF8F4] p-3 flex items-center justify-between gap-2"
-                  >
-                    <div>
-                      <div className="mono-num text-sm font-bold">{item.table}</div>
-                      <div className="mono-num text-[10px] text-[#6B645C] truncate max-w-[130px]">
-                        SIG: {item.sig}
-                      </div>
-                    </div>
-                    <Link
-                      href={item.href}
-                      className="stamp-btn inline-flex items-center gap-1 bg-[#FFFFFF] px-2.5 py-1.5 text-[11px] font-semibold"
+                {signedTableLinks.map((item) => {
+                  const isCopied = copiedTable === item.table;
+                  return (
+                    <div
+                      key={item.table}
+                      className="rounded-[4px] border border-[#EAE4DA] bg-[#FAF8F4] p-3 flex items-center justify-between gap-2"
                     >
-                      <QrCode className="h-3.5 w-3.5 text-[#2D5A43]" />
-                      <span>Open</span>
-                    </Link>
-                  </div>
-                ))}
+                      <div>
+                        <div className="mono-num text-sm font-bold flex items-center gap-1.5">
+                          <QrCode className="h-3.5 w-3.5 text-[#2D5A43]" />
+                          <span>{item.table}</span>
+                        </div>
+                        <div className="mono-num text-[10px] text-[#6B645C] truncate max-w-[130px]">
+                          SIG: {item.sig}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => copySignedTableLink(item.table, item.href)}
+                        className="stamp-btn inline-flex items-center gap-1 bg-[#FFFFFF] px-2.5 py-1.5 text-[11px] font-semibold"
+                      >
+                        {isCopied ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-[#2D5A43]" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5 text-[#2D5A43]" />
+                            <span>Copy QR</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </section>
 
