@@ -155,19 +155,28 @@ async function writeStateJson(objectName: string, data: unknown): Promise<void> 
   if (!ready) return;
 
   try {
-    await fetch(`${cfg.url}/storage/v1/object/${STATE_BUCKET}/${objectName}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        apikey: cfg.serviceKey,
-        Authorization: `Bearer ${cfg.serviceKey}`,
-        "x-upsert": "true",
-        "cache-control": "0",
-      },
-      body: JSON.stringify(data),
-      cache: "no-store",
-      signal: AbortSignal.timeout(4000),
-    });
+    const res = await fetch(
+      `${cfg.url}/storage/v1/object/${STATE_BUCKET}/${objectName}`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: cfg.serviceKey,
+          Authorization: `Bearer ${cfg.serviceKey}`,
+          "x-upsert": "true",
+          "cache-control": "0",
+        },
+        body: JSON.stringify(data),
+        cache: "no-store",
+        signal: AbortSignal.timeout(4000),
+      }
+    );
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      console.error(
+        `[supabase-state] Failed writing ${objectName}: HTTP ${res.status} ${detail}`
+      );
+    }
   } catch (err) {
     console.error(`[supabase-state] Failed writing ${objectName}:`, err);
   }

@@ -54,7 +54,9 @@ export function useLiveTickets({
 
       if (targetGroupId && !tableNumber) {
         const res = await fetch(
-          `/api/orders?groupId=${encodeURIComponent(targetGroupId)}`,
+          `/api/orders?groupId=${encodeURIComponent(
+            targetGroupId
+          )}&scope=customer&_=${Date.now()}`,
           { cache: "no-store" }
         );
         if (res.ok) {
@@ -77,7 +79,7 @@ export function useLiveTickets({
       const res = await fetch(
         `/api/orders?table=${encodeURIComponent(tbl)}&parkId=${encodeURIComponent(
           effectiveParkId
-        )}`,
+        )}&scope=customer&_=${Date.now()}`,
         { cache: "no-store" }
       );
       let serverOrders: OrderDTO[] = [];

@@ -19,9 +19,14 @@ export async function GET(req: NextRequest) {
   const groupId = searchParams.get("groupId");
   const tableNumber = searchParams.get("table") || undefined;
   const parkId = searchParams.get("parkId") || undefined;
+  const scope = searchParams.get("scope") || undefined;
 
+  // TV Board (?parkId=), Live KOT (?table= or ?groupId=), or explicit customer scope must prefer customer cookie
+  const isCustomerQuery = Boolean(
+    tableNumber || groupId || parkId || scope === "customer"
+  );
   const auth = await requireRole(
-    tableNumber || groupId
+    isCustomerQuery
       ? ["customer", "super-admin", "vendor"]
       : ["vendor", "super-admin", "customer"]
   );

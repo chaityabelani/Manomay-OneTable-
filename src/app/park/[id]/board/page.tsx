@@ -3,8 +3,8 @@
 import React, { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, Flame, RefreshCw, Tv } from "lucide-react";
-import { mergeWithLiveLedger, subscribeLiveSync } from "@/lib/live-sync";
-import type { OrderDTO } from "@/types/manomay";
+import { subscribeLiveSync } from "@/lib/live-sync";
+import type { OrderDTO, OrderStatus } from "@/types/manomay";
 
 export default function ParkTvBoardPage({
   params,
@@ -24,12 +24,13 @@ export default function ParkTvBoardPage({
       if (withSpinner) setSyncing(true);
       try {
         const res = await fetch(
-          `/api/orders?parkId=${encodeURIComponent(id)}`,
+          `/api/orders?parkId=${encodeURIComponent(id)}&scope=customer&_=${Date.now()}`,
           { cache: "no-store" }
         );
         if (res.ok) {
           const data = await res.json();
-          setOrders(mergeWithLiveLedger(data.orders ?? [], { parkId: id }));
+          // Always reflect true live server state on TV Board without local-clock overrides
+          setOrders(Array.isArray(data.orders) ? data.orders : []);
           if (data.parkName) setParkName(data.parkName);
           if (typeof data.tvBoardEnabled === "boolean") {
             setTvBoardEnabled(data.tvBoardEnabled);
@@ -65,7 +66,21 @@ export default function ParkTvBoardPage({
       if (!active) return;
       try {
         const parsed = JSON.parse(ev.data);
-        if (parsed.type === "order_updated") {
+        if (parsed.type === "order_updated" && parsed.payload) {
+          const { orderId, status, createdAt } = parsed.payload as {
+            orderId?: string;
+            status?: OrderStatus;
+            createdAt?: string;
+          };
+          if (orderId && status) {
+            setOrders((prev) =>
+              prev.map((o) =>
+                o.id === orderId
+                  ? { ...o, status, updatedAt: createdAt || o.updatedAt }
+                  : o
+              )
+            );
+          }
           void fetchBoard(false);
         }
       } catch {
@@ -76,16 +91,29 @@ export default function ParkTvBoardPage({
       if (active) setConnectionMode("sync");
     };
 
-    const unsubSync = subscribeLiveSync(() => {
+    const unsubSync = subscribeLiveSync((msg) => {
       if (!active) return;
-      setOrders((prev) => mergeWithLiveLedger(prev, { parkId: id }));
+      if (msg.type === "status_updated" && msg.order.parkId === id) {
+        setOrders((prev) =>
+          prev.map((o) => (o.id === msg.order.id ? msg.order : o))
+        );
+      } else if (msg.type === "orders_placed") {
+        const newForPark = msg.orders.filter((o) => o.parkId === id);
+        if (newForPark.length > 0) {
+          setOrders((prev) => {
+            const seen = new Set(prev.map((o) => o.id));
+            return [...newForPark.filter((o) => !seen.has(o.id)), ...prev];
+          });
+        }
+      }
+      void fetchBoard(false);
     });
 
     const interval = setInterval(() => {
       if (document.visibilityState === "visible") {
         void fetchBoard(false);
       }
-    }, 3000);
+    }, 2500);
 
     const onVisible = () => {
       if (document.visibilityState === "visible") {

@@ -100,19 +100,18 @@ export function useVendorOrders(vendorId: string) {
           body: JSON.stringify({ orderId, status: nextStatus }),
         });
 
-        if (res.status === 401 || res.status === 403) {
+        if (!res.ok) {
           const err = await res.json().catch(() => ({}));
-          setNotice(err.error || "Forbidden: cannot update this order.");
+          setNotice(err.error || "Unable to update order status on server.");
+          void fetchOrders(false);
           return;
         }
 
-        if (res.ok) {
-          const data = await res.json();
-          if (data.order) {
-            setOrders((prev) =>
-              prev.map((o) => (o.id === orderId ? data.order : o))
-            );
-          }
+        const data = await res.json();
+        if (data.order) {
+          setOrders((prev) =>
+            prev.map((o) => (o.id === orderId ? data.order : o))
+          );
         }
         setNotice(
           `${target.kotCode} updated to "${STATUS_DISPLAY[nextStatus]}" and synced live.`
@@ -121,7 +120,7 @@ export function useVendorOrders(vendorId: string) {
         setUpdatingOrderId(null);
       }
     },
-    [orders]
+    [orders, fetchOrders]
   );
 
   return {
