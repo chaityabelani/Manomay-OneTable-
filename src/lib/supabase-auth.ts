@@ -12,6 +12,10 @@ export interface SupabaseAuthenticatedUser {
   name: string;
   email: string;
   role: UserRole;
+  isOwner?: boolean;
+  assignedParkId?: string;
+  parkName?: string;
+  mfaCode?: string;
   shopId?: string;
   shopName?: string;
   shopSlug?: string;
@@ -115,8 +119,12 @@ export async function supabaseCreateUser(input: {
   email: string;
   password: string;
   name: string;
-  role: "customer" | "vendor";
+  role: UserRole;
   phone?: string;
+  isOwner?: boolean;
+  assignedParkId?: string;
+  parkName?: string;
+  mfaCode?: string;
   shopId?: string;
   shopName?: string;
   shopSlug?: string;
@@ -147,12 +155,16 @@ export async function supabaseCreateUser(input: {
         name: input.name.trim(),
         role: input.role,
         phone: input.phone?.trim() || "",
+        isOwner: input.role === "super-admin" ? Boolean(input.isOwner) : undefined,
+        assignedParkId: input.assignedParkId,
+        parkName: input.parkName,
+        mfaCode: input.mfaCode,
         shopId: input.shopId,
         shopName: input.shopName,
         shopSlug: input.shopSlug,
         stallNumber: input.stallNumber,
         cuisine: input.cuisine,
-        parkId: input.parkId || DEFAULT_PARK_ID,
+        parkId: input.assignedParkId || input.parkId || DEFAULT_PARK_ID,
       },
     }),
     cache: "no-store",
@@ -169,7 +181,18 @@ export async function supabaseCreateUser(input: {
     const errText =
       data.msg || data.message || data.error_description || "Registration failed";
     if (
-      res.status === 422 ||
+      res.status === 422 &&
+      (errText.toLowerCase().includes("already") ||
+        errText.toLowerCase().includes("registered"))
+    ) {
+      return {
+        skipped: false,
+        ok: false,
+        status: 409,
+        error: "An account with this email already exists.",
+      };
+    }
+    if (
       errText.toLowerCase().includes("already") ||
       errText.toLowerCase().includes("registered")
     ) {
@@ -198,12 +221,16 @@ export async function supabaseCreateUser(input: {
       name: input.name.trim(),
       email: normalizedEmail,
       role: input.role,
+      isOwner: input.role === "super-admin" ? Boolean(input.isOwner) : undefined,
+      assignedParkId: input.assignedParkId,
+      parkName: input.parkName,
+      mfaCode: input.mfaCode,
       shopId: input.shopId,
       shopName: input.shopName,
       shopSlug: input.shopSlug,
       stallNumber: input.stallNumber,
       cuisine: input.cuisine,
-      parkId: input.parkId || DEFAULT_PARK_ID,
+      parkId: input.assignedParkId || input.parkId || DEFAULT_PARK_ID,
     },
   };
 }
@@ -212,23 +239,30 @@ async function findSupabaseUserByEmail(
   cfg: SupabaseConfig,
   email: string
 ): Promise<boolean> {
+  const lower = email.toLowerCase();
   try {
-    const res = await fetch(
-      `${cfg.url}/auth/v1/admin/users?page=1&per_page=100`,
-      {
-        headers: {
-          apikey: cfg.serviceKey,
-          Authorization: `Bearer ${cfg.serviceKey}`,
-        },
-        cache: "no-store",
+    for (let page = 1; page <= 5; page++) {
+      const res = await fetch(
+        `${cfg.url}/auth/v1/admin/users?page=${page}&per_page=100`,
+        {
+          headers: {
+            apikey: cfg.serviceKey,
+            Authorization: `Bearer ${cfg.serviceKey}`,
+          },
+          cache: "no-store",
+        }
+      );
+      if (!res.ok) return false;
+      const data = (await res.json()) as {
+        users?: Array<{ email?: string }>;
+      };
+      const users = data.users ?? [];
+      if (users.some((u) => u.email?.toLowerCase() === lower)) {
+        return true;
       }
-    );
-    if (!res.ok) return false;
-    const data = (await res.json()) as {
-      users?: Array<{ email?: string }>;
-    };
-    const lower = email.toLowerCase();
-    return Boolean(data.users?.some((u) => u.email?.toLowerCase() === lower));
+      if (users.length < 100) break;
+    }
+    return false;
   } catch {
     return false;
   }
@@ -264,6 +298,26 @@ export async function supabasePasswordLogin(input: {
     });
 
     if (!res.ok) {
+      const errBody = (await res.json().catch(() => ({}))) as {
+        error_code?: string;
+        msg?: string;
+        error_description?: string;
+      };
+      const msgText = (
+        errBody.error_code ||
+        errBody.msg ||
+        errBody.error_description ||
+        ""
+      ).toLowerCase();
+      if (msgText.includes("banned") || msgText.includes("suspended")) {
+        return {
+          found: true,
+          ok: false,
+          status: 403,
+          error: "This account has been suspended or disabled.",
+        };
+      }
+
       const existsInSupabase = await findSupabaseUserByEmail(
         cfg,
         normalizedEmail
@@ -283,6 +337,7 @@ export async function supabasePasswordLogin(input: {
       user?: {
         id?: string;
         email?: string;
+        banned_until?: string | null;
         user_metadata?: Record<string, unknown>;
       };
     };
@@ -291,6 +346,18 @@ export async function supabasePasswordLogin(input: {
     if (!sbUser?.id) return { found: false };
 
     const meta = sbUser.user_metadata || {};
+    const bannedUntilMs = sbUser.banned_until
+      ? new Date(sbUser.banned_until).getTime()
+      : 0;
+    if (Boolean(meta.isBanned) || bannedUntilMs > Date.now()) {
+      return {
+        found: true,
+        ok: false,
+        status: 403,
+        error: "This account has been suspended or disabled.",
+      };
+    }
+
     const userRole = (
       typeof meta.role === "string" ? meta.role : "customer"
     ) as UserRole;
@@ -315,6 +382,15 @@ export async function supabasePasswordLogin(input: {
             : normalizedEmail.split("@")[0],
         email: sbUser.email || normalizedEmail,
         role: userRole,
+        isOwner:
+          typeof meta.isOwner === "boolean" ? meta.isOwner : undefined,
+        assignedParkId:
+          typeof meta.assignedParkId === "string"
+            ? meta.assignedParkId
+            : undefined,
+        parkName:
+          typeof meta.parkName === "string" ? meta.parkName : undefined,
+        mfaCode: typeof meta.mfaCode === "string" ? meta.mfaCode : undefined,
         shopId: typeof meta.shopId === "string" ? meta.shopId : undefined,
         shopName: typeof meta.shopName === "string" ? meta.shopName : undefined,
         shopSlug: typeof meta.shopSlug === "string" ? meta.shopSlug : undefined,
@@ -322,7 +398,11 @@ export async function supabasePasswordLogin(input: {
           typeof meta.stallNumber === "string" ? meta.stallNumber : undefined,
         cuisine: typeof meta.cuisine === "string" ? meta.cuisine : undefined,
         parkId:
-          typeof meta.parkId === "string" ? meta.parkId : DEFAULT_PARK_ID,
+          typeof meta.parkId === "string"
+            ? meta.parkId
+            : typeof meta.assignedParkId === "string"
+              ? meta.assignedParkId
+              : DEFAULT_PARK_ID,
       },
     };
   } catch {
@@ -435,6 +515,25 @@ export async function supabaseSetUserBanned(
   if (!cfg) return false;
 
   try {
+    let existingMeta: Record<string, unknown> = {};
+    const curRes = await fetch(
+      `${cfg.url}/auth/v1/admin/users/${encodeURIComponent(userId)}`,
+      {
+        headers: {
+          apikey: cfg.serviceKey,
+          Authorization: `Bearer ${cfg.serviceKey}`,
+        },
+        cache: "no-store",
+        signal: AbortSignal.timeout(4000),
+      }
+    );
+    if (curRes.ok) {
+      const curData = (await curRes.json()) as {
+        user_metadata?: Record<string, unknown>;
+      };
+      existingMeta = curData.user_metadata ?? {};
+    }
+
     const res = await fetch(
       `${cfg.url}/auth/v1/admin/users/${encodeURIComponent(userId)}`,
       {
@@ -446,7 +545,7 @@ export async function supabaseSetUserBanned(
         },
         body: JSON.stringify({
           ban_duration: isBanned ? "876000h" : "none",
-          user_metadata: { isBanned },
+          user_metadata: { ...existingMeta, isBanned },
         }),
         cache: "no-store",
         signal: AbortSignal.timeout(4000),

@@ -35,17 +35,6 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
   const [parkOptions, setParkOptions] = useState<
     Array<{ id: string; name: string; city: string; address: string }>
   >([]);
-  const [selectedVendorShopId, setSelectedVendorShopId] = useState("auto");
-  const [vendorOptions, setVendorOptions] = useState<
-    Array<{
-      id: string;
-      parkId?: string;
-      parkName?: string;
-      stallNumber: string;
-      name: string;
-      cuisine: string;
-    }>
-  >([]);
   const [submitting, setSubmitting] = useState(false);
   const [supabaseAuthActive, setSupabaseAuthActive] = useState(false);
   const [nextPath, setNextPath] = useState<string | null>(null);
@@ -71,7 +60,7 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
         if (d?.supabaseAuthConfigured) setSupabaseAuthActive(true);
       })
       .catch(() => {});
-    if (!isVendor) return;
+    if (!isVendor || !isSignup) return;
     fetch("/api/vendors/options")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
@@ -81,10 +70,9 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
             setSelectedParkId((prev) => prev || d.parks[0].id);
           }
         }
-        if (d?.shops) setVendorOptions(d.shops);
       })
       .catch(() => {});
-  }, [isVendor]);
+  }, [isVendor, isSignup]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -109,10 +97,6 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
             role,
             email: email.trim(),
             password,
-            shopId:
-              isVendor && selectedVendorShopId !== "auto"
-                ? selectedVendorShopId
-                : undefined,
           };
 
       const res = await fetch(endpoint, {
@@ -337,27 +321,10 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
                 </div>
               )}
 
-              {isVendor && !isSignup && vendorOptions.length > 0 && (
-                <div>
-                  <label className="block mono-num text-[11px] uppercase text-[#6B645C] mb-1">
-                    Stall / Kitchen Counter
-                  </label>
-                  <select
-                    value={selectedVendorShopId}
-                    onChange={(e) => setSelectedVendorShopId(e.target.value)}
-                    className="min-h-[44px] mono-num w-full rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 text-xs font-medium focus:outline-none"
-                  >
-                    <option value="auto">
-                      Auto-detect by Email (or Registered Account)
-                    </option>
-                    {vendorOptions.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.stallNumber} · {s.name}
-                        {s.parkName ? ` (${s.parkName})` : ""}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              {isVendor && !isSignup && (
+                <p className="mono-num text-[11px] text-[#6B645C] bg-[#FAF8F4] border border-[#EAE4DA] rounded-[4px] px-3 py-2">
+                  Sign in with your registered vendor email and password — your stall and Food Park open automatically.
+                </p>
               )}
 
               <div>

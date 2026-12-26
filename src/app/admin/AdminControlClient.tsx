@@ -1255,16 +1255,18 @@ export function AdminControlClient({
 
             {/* Owner-Only: Create Admin for Different Food Parks */}
             <section className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-5 space-y-5">
-              <div>
-                <span className="mono-num text-[10px] font-semibold uppercase tracking-widest text-[#2D5A43]">
-                  OWNER EXCLUSIVE RIGHT
-                </span>
-                <h2 className="font-serif text-2xl font-bold">
-                  Create Food-Park Admin
-                </h2>
-                <p className="text-xs text-[#6B645C]">
-                  Assign an isolated Admin login for a specific Food Park. Park Admins can manage stalls, tables, QRs, and orders only for their assigned park.
-                </p>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <span className="mono-num text-[10px] font-semibold uppercase tracking-widest text-[#2D5A43]">
+                    OWNER EXCLUSIVE RIGHT · SUPABASE AUTH SYNCED
+                  </span>
+                  <h2 className="font-serif text-2xl font-bold">
+                    Create Food-Park Admin
+                  </h2>
+                  <p className="text-xs text-[#6B645C]">
+                    Assign an isolated Admin login synced to Supabase Auth for a specific Food Park. Park Admins manage stalls, tables, QRs, and orders only for their assigned park.
+                  </p>
+                </div>
               </div>
 
               <form
@@ -1291,10 +1293,10 @@ export function AdminControlClient({
                   <input
                     type="text"
                     required
-                    minLength={4}
+                    minLength={6}
                     value={paPassword}
                     onChange={(e) => setPaPassword(e.target.value)}
-                    placeholder="Password (min 4 chars)"
+                    placeholder="Password (min 6 chars)"
                     className="min-h-[40px] rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] px-3 focus:outline-none"
                   />
                   <input

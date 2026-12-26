@@ -165,7 +165,10 @@ const AdminActionSchema = z.discriminatedUnion("action", [
     action: z.literal("create_park_admin"),
     name: z.string().min(2).max(80),
     email: z.string().trim().email(),
-    password: z.string().min(4).max(80),
+    password: z
+      .string()
+      .min(6, "Password must be at least 6 characters for Supabase Auth.")
+      .max(80),
     mfaCode: z.string().trim().min(4).max(12),
     parkId: z.string().min(1),
   }),

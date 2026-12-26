@@ -15,7 +15,12 @@ import {
 import { emitManomayEvent } from "@/lib/events";
 import { DEFAULT_PARK_ID } from "@/lib/seed";
 import { hashPassword, verifyPassword } from "@/lib/password";
-import { supabaseListUsers, supabaseSetUserBanned } from "@/lib/supabase-auth";
+import {
+  supabaseCreateUser,
+  supabaseListUsers,
+  supabaseSetUserBanned,
+  supabasePasswordLogin,
+} from "@/lib/supabase-auth";
 import { normalizeTableCode } from "@/lib/table-session";
 import type {
   AuditLogDTO,
@@ -1274,12 +1279,17 @@ export async function deleteFoodPark(
 
   mem.parks = mem.parks.filter((p) => p.id !== parkId);
   delete mem.tablesByPark[parkId];
+  const disabledAdminIds: string[] = [];
   for (const admin of mem.parkAdmins) {
     if (admin.parkId === parkId) {
       admin.active = false;
+      disabledAdminIds.push(admin.id);
     }
   }
-  await persistAdminToStorage();
+  await Promise.all([
+    persistAdminToStorage(),
+    ...disabledAdminIds.map((id) => supabaseSetUserBanned(id, true)),
+  ]);
   await appendAuditLog({
     actorRole: "super-admin",
     actorName,
@@ -1312,10 +1322,20 @@ export async function createParkAdmin(
   await hydrateAdminFromStorage(true);
   const mem = getMemoryStore();
   const normalizedEmail = input.email.trim().toLowerCase();
+  const cleanName = input.name.trim();
+  const cleanPassword = input.password.trim();
+  const cleanMfa = input.mfaCode.trim();
   const ownerEmail = (process.env.ADMIN_EMAIL || "superadmin@manomay.in")
     .trim()
     .toLowerCase();
 
+  if (cleanPassword.length < 6) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Password must be at least 6 characters for Supabase Auth.",
+    };
+  }
   if (normalizedEmail === ownerEmail) {
     return {
       ok: false,
@@ -1335,13 +1355,34 @@ export async function createParkAdmin(
     return { ok: false, status: 404, error: "Selected Food Park not found." };
   }
 
-  const passwordHash = await hashPassword(input.password.trim());
+  // Register Park Admin directly in Supabase Auth for unified single authentication
+  const sbSignup = await supabaseCreateUser({
+    email: normalizedEmail,
+    password: cleanPassword,
+    name: cleanName,
+    role: "super-admin",
+    isOwner: false,
+    assignedParkId: park.id,
+    parkId: park.id,
+    parkName: park.name,
+    mfaCode: cleanMfa,
+  });
+  if (!sbSignup.skipped && !sbSignup.ok) {
+    return { ok: false, status: sbSignup.status, error: sbSignup.error };
+  }
+
+  const resolvedId =
+    !sbSignup.skipped && sbSignup.ok
+      ? sbSignup.user.userId
+      : `padm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+
+  const passwordHash = await hashPassword(cleanPassword);
   const record: ParkAdminDTO = {
-    id: `padm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
-    name: input.name.trim(),
+    id: resolvedId,
+    name: cleanName,
     email: normalizedEmail,
     passwordHash,
-    mfaCode: input.mfaCode.trim(),
+    mfaCode: cleanMfa,
     parkId: park.id,
     parkName: park.name,
     active: true,
@@ -1355,7 +1396,7 @@ export async function createParkAdmin(
     actorName,
     action: "PARK_ADMIN_CREATED",
     targetId: record.id,
-    details: `Assigned ${record.email} as Admin for "${park.name}"`,
+    details: `Registered ${record.email} in Supabase Auth as Admin for "${park.name}"`,
   });
 
   const { passwordHash: _hash, ...safe } = record;
@@ -1372,7 +1413,10 @@ export async function toggleParkAdminActive(
   const target = mem.parkAdmins.find((a) => a.id === adminId);
   if (!target) return null;
   target.active = active;
-  await persistAdminToStorage();
+  await Promise.all([
+    persistAdminToStorage(),
+    supabaseSetUserBanned(target.id, !active),
+  ]);
   await appendAuditLog({
     actorRole: "super-admin",
     actorName,
@@ -1393,9 +1437,95 @@ export async function authenticateParkAdmin(input: {
   | { found: true; ok: true; admin: PublicParkAdminDTO }
   | { found: true; ok: false; status: number; error: string }
 > {
-  await hydrateAdminFromStorage(true);
   const normalized = input.email.trim().toLowerCase();
-  const record = getMemoryStore().parkAdmins.find(
+  const cleanPassword = input.password.trim();
+  const cleanMfa = input.mfaPin.trim();
+
+  // 1. Authenticate against Supabase Auth first (unified single auth)
+  const [sbLogin] = await Promise.all([
+    supabasePasswordLogin({
+      email: normalized,
+      password: cleanPassword,
+      expectedRole: "super-admin",
+    }),
+    hydrateAdminFromStorage(true),
+  ]);
+  const mem = getMemoryStore();
+
+  if (sbLogin.found) {
+    if (!sbLogin.ok) {
+      return {
+        found: true,
+        ok: false,
+        status: sbLogin.status,
+        error: sbLogin.error,
+      };
+    }
+
+    const sbUser = sbLogin.user;
+    if (sbUser.isOwner) {
+      return { found: false };
+    }
+
+    const record = mem.parkAdmins.find(
+      (a) => a.id === sbUser.userId || a.email.toLowerCase() === normalized
+    );
+    if (record && !record.active) {
+      return {
+        found: true,
+        ok: false,
+        status: 403,
+        error: "This Food Park Admin account has been disabled by the Owner.",
+      };
+    }
+
+    const assignedParkId = record?.parkId || sbUser.assignedParkId;
+    const park = assignedParkId
+      ? mem.parks.find((p) => p.id === assignedParkId)
+      : undefined;
+    if (!park) {
+      return {
+        found: true,
+        ok: false,
+        status: 403,
+        error: "Assigned Food Park is not active or no longer exists.",
+      };
+    }
+
+    const expectedMfa = (
+      record?.mfaCode ||
+      sbUser.mfaCode ||
+      process.env.ADMIN_MFA_CODE ||
+      "908108"
+    ).trim();
+    if (cleanMfa !== expectedMfa) {
+      return {
+        found: true,
+        ok: false,
+        status: 401,
+        error: "Invalid Admin MFA Auth Code.",
+      };
+    }
+
+    return {
+      found: true,
+      ok: true,
+      admin: {
+        id: sbUser.userId,
+        name: sbUser.name || record?.name || normalized.split("@")[0],
+        email: sbUser.email,
+        mfaCode: expectedMfa,
+        parkId: park.id,
+        parkName: park.name,
+        active: true,
+        createdAt: record?.createdAt || new Date().toISOString(),
+        createdBy: record?.createdBy || "Manomay Owner",
+      },
+    };
+  }
+
+  // 2. Fallback & auto-migration for pre-Supabase Park Admin records in admin.json
+  const record = mem.parkAdmins.find(
     (a) => a.email.toLowerCase() === normalized
   );
   if (!record) return { found: false };
@@ -1407,13 +1537,55 @@ export async function authenticateParkAdmin(input: {
       error: "This Food Park Admin account has been disabled by the Owner.",
     };
   }
-  if (input.mfaPin.trim() !== record.mfaCode.trim()) {
-    return { found: true, ok: false, status: 401, error: "Invalid Admin MFA Auth Code." };
+  if (cleanMfa !== record.mfaCode.trim()) {
+    return {
+      found: true,
+      ok: false,
+      status: 401,
+      error: "Invalid Admin MFA Auth Code.",
+    };
   }
-  const valid = await verifyPassword(input.password.trim(), record.passwordHash);
+  const valid = await verifyPassword(cleanPassword, record.passwordHash);
   if (!valid) {
-    return { found: true, ok: false, status: 401, error: "Invalid Admin email or password." };
+    return {
+      found: true,
+      ok: false,
+      status: 401,
+      error: "Invalid Admin email or password.",
+    };
   }
+
+  const park = mem.parks.find((p) => p.id === record.parkId);
+  if (!park) {
+    return {
+      found: true,
+      ok: false,
+      status: 403,
+      error: "Assigned Food Park is not active or no longer exists.",
+    };
+  }
+
+  // Silently migrate legacy Park Admin into Supabase Auth on verified login
+  const migrated = await supabaseCreateUser({
+    email: normalized,
+    password: cleanPassword,
+    name: record.name,
+    role: "super-admin",
+    isOwner: false,
+    assignedParkId: park.id,
+    parkId: park.id,
+    parkName: park.name,
+    mfaCode: record.mfaCode,
+  });
+  if (!migrated.skipped && migrated.ok) {
+    record.id = migrated.user.userId;
+    await persistAdminToStorage();
+  }
+
   const { passwordHash: _hash, ...safe } = record;
-  return { found: true, ok: true, admin: safe };
+  return {
+    found: true,
+    ok: true,
+    admin: { ...safe, parkName: park.name },
+  };
 }

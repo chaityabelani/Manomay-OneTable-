@@ -73,30 +73,27 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [mfaPin, setMfaPin] = useState("");
-  const [selectedVendorShopId, setSelectedVendorShopId] = useState("auto");
-  const [vendorOptions, setVendorOptions] = useState<
-    Array<{ id: string; stallNumber: string; name: string; cuisine: string }>
-  >([]);
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [supabaseAuthActive, setSupabaseAuthActive] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/auth/role")
+    let active = true;
+    fetch(`/api/auth/role?scope=${encodeURIComponent(selectedRole)}`, {
+      cache: "no-store",
+    })
       .then((r) => r.json())
       .then((d) => {
+        if (!active) return;
         setSession(d.session ?? null);
         setSupabaseAuthActive(Boolean(d.supabaseAuthConfigured));
       })
       .catch(() => {});
-    fetch("/api/vendors/options")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d?.shops) setVendorOptions(d.shops);
-      })
-      .catch(() => {});
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [selectedRole]);
 
   const switchRole = (role: UserRole) => {
     setSelectedRole(role);
@@ -120,10 +117,6 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
           email: email.trim(),
           password,
           mfaPin: selectedRole === "super-admin" ? mfaPin.trim() : undefined,
-          shopId:
-            selectedRole === "vendor" && selectedVendorShopId !== "auto"
-              ? selectedVendorShopId
-              : undefined,
         }),
       });
       const data = await res.json();
@@ -136,11 +129,11 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
         data.redirectTo || ROLE_CONFIG[selectedRole].defaultDest;
       const canHonorNext =
         Boolean(nextPath) &&
+        nextPath!.startsWith("/") &&
+        !nextPath!.startsWith("//") &&
         (!required || required === selectedRole) &&
         selectedRole !== "vendor" &&
-        (selectedRole !== "super-admin" ||
-          nextPath!.startsWith("/admin") ||
-          nextPath!.startsWith("/park"));
+        (selectedRole !== "super-admin" || nextPath!.startsWith("/admin"));
       const dest = canHonorNext ? nextPath! : fallbackDest;
       window.location.assign(dest);
     } finally {
@@ -149,7 +142,10 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
   };
 
   const handleSignOut = async () => {
-    await fetch("/api/auth/role", { method: "DELETE" });
+    const scope = session?.role || selectedRole;
+    await fetch(`/api/auth/role?scope=${encodeURIComponent(scope)}`, {
+      method: "DELETE",
+    });
     setSession(null);
     router.refresh();
   };
@@ -346,7 +342,7 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter password (min 4 characters)"
-                  autoComplete={selectedRole === "super-admin" ? "new-password" : "current-password"}
+                  autoComplete="current-password"
                   className="w-full bg-transparent text-sm focus:outline-none"
                 />
                 <button
@@ -364,26 +360,10 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
               </div>
             </div>
 
-            {selectedRole === "vendor" && vendorOptions.length > 0 && (
-              <div>
-                <label className="block mono-num text-[11px] uppercase text-[#6B645C] mb-1.5">
-                  Stall / Kitchen Counter
-                </label>
-                <select
-                  value={selectedVendorShopId}
-                  onChange={(e) => setSelectedVendorShopId(e.target.value)}
-                  className="min-h-[46px] mono-num w-full rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 text-xs font-medium focus:outline-none"
-                >
-                  <option value="auto">
-                    Auto-detect by Email (or Registered Account)
-                  </option>
-                  {vendorOptions.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.stallNumber} · {s.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            {selectedRole === "vendor" && (
+              <p className="mono-num text-[11px] text-[#6B645C] bg-[#FAF8F4] border border-[#EAE4DA] rounded-[4px] px-3 py-2">
+                Sign in with your registered vendor email and password — your stall and Food Park load automatically.
+              </p>
             )}
 
             {selectedRole === "super-admin" && (
@@ -396,14 +376,16 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
                   required
                   value={mfaPin}
                   onChange={(e) => setMfaPin(e.target.value)}
-                  placeholder="6-digit authenticator code"
+                  placeholder="Authenticator MFA code"
                   className="min-h-[44px] mono-num w-full rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 text-xs focus:outline-none"
                 />
               </div>
             )}
 
             {error && (
-              <p className="text-xs font-semibold text-[#C84B31]">{error}</p>
+              <div className="rounded-[4px] border border-[#C84B31] bg-[#FAF8F4] px-3 py-2 text-xs font-medium text-[#C84B31]">
+                {error}
+              </div>
             )}
 
             <button
