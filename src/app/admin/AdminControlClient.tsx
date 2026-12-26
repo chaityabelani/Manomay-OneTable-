@@ -939,21 +939,12 @@ export function AdminControlClient({
                       ? "Disable TV Board"
                       : "Connect TV Board"}
                   </button>
-                  {activePark.tvBoardEnabled !== false && (
-                    <a
-                      href={`/park/${encodeURIComponent(activePark.id)}/board?from=admin`}
-                      className="stamp-btn inline-flex items-center gap-1.5 bg-[#1E1B18] text-[#FAF8F4] px-4 py-2 text-xs font-semibold"
-                    >
-                      <Tv className="h-3.5 w-3.5" />
-                      <span>Open TV Board →</span>
-                    </a>
-                  )}
                 </div>
               </div>
               <p className="text-xs text-[#6B645C]">
                 {activePark.tvBoardEnabled !== false
-                  ? "Food park Hall TV Token Board is live. Diners, vendors, and staff can view real-time KOT ready screens."
-                  : "TV Board is disabled for this Food Park. The TV Board option is hidden from navigation and display links."}
+                  ? "Food park Hall TV Token Board is live for diners (users only) to view real-time KOT ready screens."
+                  : "TV Board is disabled for this Food Park. The TV Board option is hidden from customer navigation."}
               </p>
             </section>
 

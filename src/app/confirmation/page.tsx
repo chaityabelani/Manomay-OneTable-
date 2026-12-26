@@ -19,6 +19,7 @@ function ConfirmationContent() {
 
   const queryGroupId = searchParams.get("groupId");
   const queryTable = searchParams.get("table");
+  const queryPark = searchParams.get("park");
 
   const {
     group,
@@ -29,6 +30,7 @@ function ConfirmationContent() {
   } = useLiveTickets({
     groupId: queryGroupId || lastGroupId,
     tableNumber: queryTable || (!queryGroupId && !lastGroupId ? storeTable : null),
+    parkId: queryPark,
   });
 
   const statusBadge = (status: OrderDTO["status"]) => {

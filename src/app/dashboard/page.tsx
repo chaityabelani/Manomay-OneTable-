@@ -60,7 +60,8 @@ export default function UserDashboardPage() {
     setLoading(true);
     try {
       const res = await fetch(
-        `/api/dashboard?q=${encodeURIComponent(qVal)}&status=${encodeURIComponent(stVal)}`
+        `/api/dashboard?q=${encodeURIComponent(qVal)}&status=${encodeURIComponent(stVal)}`,
+        { cache: "no-store" }
       );
       if (res.ok) {
         const data = await res.json();
@@ -105,7 +106,7 @@ export default function UserDashboardPage() {
       if (document.visibilityState === "visible") {
         loadDashboard();
       }
-    }, 5000);
+    }, 3000);
     return () => {
       es.close();
       unsubSync();

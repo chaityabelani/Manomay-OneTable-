@@ -112,7 +112,7 @@ export function recordOrderStatusChange(
 
 export function mergeWithLiveLedger(
   serverOrders: OrderDTO[],
-  filters?: { shopId?: string; tableNumber?: string }
+  filters?: { parkId?: string; shopId?: string; tableNumber?: string }
 ): OrderDTO[] {
   const ledger = readLedger();
   const mergedMap = new Map<string, OrderDTO>();
@@ -131,6 +131,9 @@ export function mergeWithLiveLedger(
   }
 
   for (const localOrd of Object.values(ledger.ordersById)) {
+    if (filters?.parkId && localOrd.parkId !== filters.parkId) {
+      continue;
+    }
     if (
       filters?.shopId &&
       filters.shopId !== "all" &&

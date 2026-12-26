@@ -19,15 +19,21 @@ export const STATUS_DISPLAY: Record<OrderStatus, string> = {
 interface UseLiveTicketsOptions {
   groupId?: string | null;
   tableNumber?: string | null;
+  parkId?: string | null;
 }
 
 /**
  * Real-time ticket synchronization hook:
  * - Reads lastOrderGroup from store.getState() so EventSource never churns on store mutations
- * - Combines SSE (/api/events/stream), BroadcastChannel cross-tab sync, and 5s background polling
+ * - Combines SSE (/api/events/stream), BroadcastChannel cross-tab sync, and 3s visible polling
  */
-export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) {
+export function useLiveTickets({
+  groupId,
+  tableNumber,
+  parkId,
+}: UseLiveTicketsOptions) {
   const storeTable = useCartStore((s) => s.tableNumber);
+  const storeParkId = useCartStore((s) => s.parkId);
 
   const [group, setGroup] = useState<OrderGroupDTO | null>(null);
   const [orders, setOrders] = useState<OrderDTO[]>([]);
@@ -35,6 +41,7 @@ export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) 
   const [connectionMode, setConnectionMode] = useState<"live" | "sync">("live");
 
   const initialLoadedRef = useRef(false);
+  const effectiveParkId = parkId || storeParkId || "park-indiranagar-01";
 
   const refresh = useCallback(async () => {
     if (!initialLoadedRef.current) {
@@ -47,13 +54,18 @@ export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) 
 
       if (targetGroupId && !tableNumber) {
         const res = await fetch(
-          `/api/orders?groupId=${encodeURIComponent(targetGroupId)}`
+          `/api/orders?groupId=${encodeURIComponent(targetGroupId)}`,
+          { cache: "no-store" }
         );
         if (res.ok) {
           const data = await res.json();
           if (data.group) {
             setGroup(data.group);
-            setOrders(mergeWithLiveLedger(data.group.orders ?? []));
+            setOrders(
+              mergeWithLiveLedger(data.group.orders ?? [], {
+                parkId: data.group.parkId,
+              })
+            );
             initialLoadedRef.current = true;
             setLoading(false);
             return;
@@ -62,18 +74,27 @@ export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) 
       }
 
       const tbl = tableNumber || storeTable || "TBL-08";
-      const res = await fetch(`/api/orders?table=${encodeURIComponent(tbl)}`);
+      const res = await fetch(
+        `/api/orders?table=${encodeURIComponent(tbl)}&parkId=${encodeURIComponent(
+          effectiveParkId
+        )}`,
+        { cache: "no-store" }
+      );
       let serverOrders: OrderDTO[] = [];
       if (res.ok) {
         const data = await res.json();
         serverOrders = data.orders ?? [];
       }
 
-      const merged = mergeWithLiveLedger(serverOrders, { tableNumber: tbl });
+      const merged = mergeWithLiveLedger(serverOrders, {
+        parkId: effectiveParkId,
+        tableNumber: tbl,
+      });
       const matchingLocalGroup =
         lastOrderGroup &&
         (lastOrderGroup.id === targetGroupId ||
-          lastOrderGroup.tableNumber === tbl)
+          (lastOrderGroup.tableNumber === tbl &&
+            lastOrderGroup.parkId === effectiveParkId))
           ? lastOrderGroup
           : null;
 
@@ -86,15 +107,19 @@ export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) 
     } finally {
       setLoading(false);
     }
-  }, [groupId, tableNumber, storeTable]);
+  }, [groupId, tableNumber, storeTable, effectiveParkId]);
+
+  const activeTable = group?.tableNumber || tableNumber || storeTable || "TBL-08";
+  const activeStreamParkId = group?.parkId || effectiveParkId;
 
   useEffect(() => {
     let active = true;
-    refresh();
+    void refresh();
 
-    const effectiveTable = tableNumber || storeTable || "TBL-08";
     const es = new EventSource(
-      `/api/events/stream?table=${encodeURIComponent(effectiveTable)}`
+      `/api/events/stream?table=${encodeURIComponent(
+        activeTable
+      )}&parkId=${encodeURIComponent(activeStreamParkId)}`
     );
 
     es.onopen = () => {
@@ -111,18 +136,14 @@ export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) 
             status: OrderStatus;
             createdAt: string;
           };
-          setOrders((prev) => {
-            const exists = prev.some((o) => o.id === orderId);
-            if (!exists) {
-              refresh();
-              return prev;
-            }
-            return prev.map((ord) =>
+          setOrders((prev) =>
+            prev.map((ord) =>
               ord.id === orderId && createdAt >= ord.updatedAt
                 ? { ...ord, status, updatedAt: createdAt }
                 : ord
-            );
-          });
+            )
+          );
+          void refresh();
         }
       } catch {
         // Ignore heartbeat
@@ -139,26 +160,29 @@ export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) 
         setOrders((prev) =>
           mergeWithLiveLedger(
             prev.map((o) => (o.id === msg.order.id ? msg.order : o)),
-            { tableNumber: effectiveTable }
+            { parkId: activeStreamParkId, tableNumber: activeTable }
           )
         );
       } else if (msg.type === "orders_placed") {
         setOrders((prev) =>
-          mergeWithLiveLedger(prev, { tableNumber: effectiveTable })
+          mergeWithLiveLedger(prev, {
+            parkId: activeStreamParkId,
+            tableNumber: activeTable,
+          })
         );
       }
     });
 
-    // Only poll while tab is visible to avoid background network waste
+    // Fast 3s poll while tab is visible so serverless multi-lambda state updates cleanly
     const syncTimer = setInterval(() => {
       if (document.visibilityState === "visible") {
-        refresh();
+        void refresh();
       }
-    }, 5000);
+    }, 3000);
 
     const onVisible = () => {
       if (document.visibilityState === "visible") {
-        refresh();
+        void refresh();
       }
     };
     document.addEventListener("visibilitychange", onVisible);
@@ -170,7 +194,7 @@ export function useLiveTickets({ groupId, tableNumber }: UseLiveTicketsOptions) 
       clearInterval(syncTimer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [refresh, tableNumber, storeTable]);
+  }, [refresh, activeTable, activeStreamParkId]);
 
   return {
     group,

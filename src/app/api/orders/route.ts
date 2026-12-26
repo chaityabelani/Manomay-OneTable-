@@ -42,27 +42,39 @@ export async function GET(req: NextRequest) {
       : searchParams.get("shopId") || undefined;
 
   if (groupId) {
-    const group = await getOrderGroupWithOrders(groupId);
+    if (auth.session.role !== "customer") {
+      return NextResponse.json(
+        { error: "Live KOT receipts are visible to customers only." },
+        { status: 403 }
+      );
+    }
+    const group = await getOrderGroupWithOrders(groupId, true);
     if (!group) {
       return NextResponse.json({ error: "Order group not found" }, { status: 404 });
     }
-    return NextResponse.json({ group });
+    return NextResponse.json(
+      { group },
+      { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+    );
   }
 
   const [orders, notifications, pool, park] = await Promise.all([
-    listOrders({ parkId, shopId, tableNumber }),
-    listRecentNotifications(tableNumber, parkId),
+    listOrders({ parkId, shopId, tableNumber, forceFresh: true }),
+    listRecentNotifications(tableNumber, parkId, true),
     ensureSupabasePool(),
-    getFoodPark(parkId, Boolean(parkId)),
+    getFoodPark(parkId, true),
   ]);
 
-  return NextResponse.json({
-    orders,
-    notifications,
-    parkName: park.name,
-    tvBoardEnabled: park.tvBoardEnabled !== false,
-    mode: pool ? "supabase-postgres" : "demo-memory",
-  });
+  return NextResponse.json(
+    {
+      orders,
+      notifications,
+      parkName: park.name,
+      tvBoardEnabled: park.tvBoardEnabled !== false,
+      mode: pool ? "supabase-postgres" : "demo-memory",
+    },
+    { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+  );
 }
 
 const PatchStatusSchema = z.object({

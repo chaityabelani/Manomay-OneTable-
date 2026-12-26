@@ -25,8 +25,8 @@ export async function GET(req: NextRequest) {
 
   const [profile, orders, products, wishlistIds, reviews] = await Promise.all([
     getUserProfile(auth.session.userId),
-    listOrders(),
-    listProducts({ includeUnavailable: true }),
+    listOrders({ parkId: "all", forceFresh: true }),
+    listProducts({ parkId: "all", includeUnavailable: true }),
     getWishlistProductIds(auth.session.userId),
     listReviews(false),
   ]);

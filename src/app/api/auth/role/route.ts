@@ -28,9 +28,11 @@ function parseScopeParam(raw: string | null): UserRole | undefined {
 
 export async function GET(req: NextRequest) {
   const scope = parseScopeParam(req.nextUrl.searchParams.get("scope"));
+  const requestedParkId = req.nextUrl.searchParams.get("parkId") || undefined;
   const session = await getCurrentSession(scope);
   const sb = resolveSupabaseAuthConfig();
-  const targetParkId = session?.assignedParkId || session?.parkId;
+  const targetParkId =
+    session?.assignedParkId || requestedParkId || session?.parkId;
   const park = await getFoodPark(targetParkId, true).catch(() => null);
   return NextResponse.json({
     session,

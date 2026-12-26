@@ -1,8 +1,9 @@
 "use client";
 
-import React, { use, useEffect, useState } from "react";
+import React, { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, Flame, Tv } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Flame, RefreshCw, Tv } from "lucide-react";
+import { mergeWithLiveLedger, subscribeLiveSync } from "@/lib/live-sync";
 import type { OrderDTO } from "@/types/manomay";
 
 export default function ParkTvBoardPage({
@@ -12,61 +13,95 @@ export default function ParkTvBoardPage({
 }) {
   const { id } = use(params);
   const [orders, setOrders] = useState<OrderDTO[]>([]);
-  const [parkName, setParkName] = useState("Manomay Chowk · Indiranagar");
+  const [parkName, setParkName] = useState("Manomay Food Park");
   const [tvBoardEnabled, setTvBoardEnabled] = useState(true);
-  const [exitHref, setExitHref] = useState("/");
+  const [connectionMode, setConnectionMode] = useState<"live" | "sync">("live");
+  const [syncing, setSyncing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string>("");
 
-  useEffect(() => {
-    const from = new URLSearchParams(window.location.search).get("from");
-    if (from === "admin") {
-      setExitHref("/admin");
-      return;
-    }
-    if (from === "vendor") {
-      setExitHref("/vendor");
-      return;
-    }
-    fetch("/api/auth/role")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        const role = d?.session?.role;
-        if (role === "super-admin") setExitHref("/admin");
-        else if (role === "vendor") setExitHref("/vendor");
-        else if (role === "customer") setExitHref("/home");
-      })
-      .catch(() => {});
-  }, []);
-
-  const fetchBoard = async () => {
-    const res = await fetch(`/api/orders?parkId=${encodeURIComponent(id)}`);
-    if (res.ok) {
-      const data = await res.json();
-      setOrders(data.orders ?? []);
-      if (data.parkName) setParkName(data.parkName);
-      if (typeof data.tvBoardEnabled === "boolean") {
-        setTvBoardEnabled(data.tvBoardEnabled);
+  const fetchBoard = useCallback(
+    async (withSpinner = false) => {
+      if (withSpinner) setSyncing(true);
+      try {
+        const res = await fetch(
+          `/api/orders?parkId=${encodeURIComponent(id)}`,
+          { cache: "no-store" }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          setOrders(mergeWithLiveLedger(data.orders ?? [], { parkId: id }));
+          if (data.parkName) setParkName(data.parkName);
+          if (typeof data.tvBoardEnabled === "boolean") {
+            setTvBoardEnabled(data.tvBoardEnabled);
+          }
+          setLastSyncedAt(
+            new Date().toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+              second: "2-digit",
+            })
+          );
+        }
+      } catch {
+        // Keep current board items during transient glitches
+      } finally {
+        if (withSpinner) setSyncing(false);
       }
-    }
-  };
+    },
+    [id]
+  );
 
   useEffect(() => {
-    fetchBoard();
-    const es = new EventSource("/api/events/stream");
+    let active = true;
+    void fetchBoard(true);
+
+    const es = new EventSource(
+      `/api/events/stream?parkId=${encodeURIComponent(id)}`
+    );
+    es.onopen = () => {
+      if (active) setConnectionMode("live");
+    };
     es.onmessage = (ev) => {
+      if (!active) return;
       try {
         const parsed = JSON.parse(ev.data);
-        if (parsed.type === "order_updated") fetchBoard();
+        if (parsed.type === "order_updated") {
+          void fetchBoard(false);
+        }
       } catch {
         // Ignore keepalive
       }
     };
-    const interval = setInterval(fetchBoard, 10_000);
-    return () => {
-      es.close();
-      clearInterval(interval);
+    es.onerror = () => {
+      if (active) setConnectionMode("sync");
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+
+    const unsubSync = subscribeLiveSync(() => {
+      if (!active) return;
+      setOrders((prev) => mergeWithLiveLedger(prev, { parkId: id }));
+    });
+
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void fetchBoard(false);
+      }
+    }, 3000);
+
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        void fetchBoard(false);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      active = false;
+      es.close();
+      unsubSync();
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [id, fetchBoard]);
 
   const readyOrders = orders.filter((o) => o.status === "ready");
   const preparingOrders = orders.filter(
@@ -80,18 +115,37 @@ export default function ParkTvBoardPage({
           <div className="mono-num text-xs font-semibold uppercase tracking-widest text-[#C84B31] flex items-center gap-2">
             <Tv className="h-4 w-4" />
             <span>MANOMAY FOOD HALL · LIVE TOKEN DISPLAY BOARD</span>
+            <span className="inline-flex items-center gap-1 rounded-[4px] border border-[#2D5A43] bg-[#FCFBF7] px-2 py-0.5 text-[10px] text-[#2D5A43]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#2D5A43] anim-simmer-pulse" />
+              {connectionMode === "live" ? "LIVE" : "AUTO-SYNC"}
+            </span>
           </div>
           <h1 className="font-serif text-3xl sm:text-4xl font-bold mt-1">
             {parkName}
           </h1>
+          {lastSyncedAt && (
+            <p className="mono-num text-[11px] text-[#6B645C] mt-0.5">
+              Updated {lastSyncedAt} · Showing live user pickup status
+            </p>
+          )}
         </div>
-        <Link
-          href={exitHref}
-          className="stamp-btn inline-flex items-center gap-1.5 bg-[#FCFBF7] px-3.5 py-2 text-xs font-semibold"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          <span>EXIT TV BOARD</span>
-        </Link>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void fetchBoard(true)}
+            className="stamp-btn inline-flex items-center gap-1.5 bg-[#FCFBF7] px-3.5 py-2 text-xs font-semibold"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
+            <span>SYNC</span>
+          </button>
+          <Link
+            href="/home"
+            className="stamp-btn inline-flex items-center gap-1.5 bg-[#1C1917] text-[#FCFBF7] px-3.5 py-2 text-xs font-semibold"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>BACK TO HOME</span>
+          </Link>
+        </div>
       </header>
 
       {!tvBoardEnabled ? (

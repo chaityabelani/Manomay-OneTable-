@@ -1429,7 +1429,8 @@ export async function createSplitOrderGroup(input: {
 }
 
 export async function getOrderGroupWithOrders(
-  groupIdOrReceipt: string
+  groupIdOrReceipt: string,
+  forceFresh = false
 ): Promise<OrderGroupDTO | null> {
   const pool = await ensureSupabasePool();
   if (pool) {
@@ -1447,7 +1448,7 @@ export async function getOrderGroupWithOrders(
     return group;
   }
 
-  await hydrateOrdersFromStorage();
+  await hydrateOrdersFromStorage(forceFresh);
   const mem = getMemoryStore();
   const group = mem.orderGroups.find(
     (g) => g.id === groupIdOrReceipt || g.receiptCode === groupIdOrReceipt
@@ -1473,9 +1474,10 @@ export async function listOrders(filters?: {
   parkId?: string;
   shopId?: string;
   tableNumber?: string;
+  forceFresh?: boolean;
 }): Promise<OrderDTO[]> {
   const parkId =
-    filters?.parkId ?? (filters?.shopId && filters.shopId !== "all" ? "all" : DEFAULT_PARK_ID);
+    filters?.parkId ?? (filters?.shopId && filters?.shopId !== "all" ? "all" : DEFAULT_PARK_ID);
   const pool = await ensureSupabasePool();
   if (pool) {
     const clauses: string[] = [];
@@ -1500,7 +1502,7 @@ export async function listOrders(filters?: {
     return rows.map(rowToOrder);
   }
 
-  await hydrateOrdersFromStorage();
+  await hydrateOrdersFromStorage(Boolean(filters?.forceFresh));
   return getMemoryStore().orders.filter((o) => {
     if (parkId !== "all" && o.parkId !== parkId) return false;
     if (filters?.shopId && filters.shopId !== "all" && o.shopId !== filters.shopId) return false;
@@ -1633,7 +1635,8 @@ export async function markOrderGroupPaymentStatus(params: {
 
 export async function listRecentNotifications(
   tableNumber?: string,
-  parkId = DEFAULT_PARK_ID
+  parkId = DEFAULT_PARK_ID,
+  forceFresh = false
 ): Promise<NotificationDTO[]> {
   const normalized = tableNumber ? normalizeTableCode(tableNumber) : undefined;
   const pool = await ensureSupabasePool();
@@ -1662,7 +1665,7 @@ export async function listRecentNotifications(
         : new Date().toISOString(),
     }));
   }
-  await hydrateOrdersFromStorage();
+  await hydrateOrdersFromStorage(forceFresh);
   return getMemoryStore()
     .notifications.filter((n) => {
       if (n.parkId !== parkId) return false;

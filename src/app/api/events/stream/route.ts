@@ -1,5 +1,10 @@
 import { NextRequest } from "next/server";
-import { ensureSupabasePool, getShopById } from "@/lib/data-service";
+import {
+  ensureSupabasePool,
+  getMemoryStore,
+  getShopById,
+  hydrateOrdersFromStorage,
+} from "@/lib/data-service";
 import { subscribeManomayEvents, type ManomayStreamEvent } from "@/lib/events";
 import { normalizeTableCode } from "@/lib/table-session";
 
@@ -13,6 +18,7 @@ export async function GET(req: NextRequest) {
   const tableFilter = req.nextUrl.searchParams.get("table")
     ? normalizeTableCode(req.nextUrl.searchParams.get("table"))
     : null;
+  const parkIdFilter = req.nextUrl.searchParams.get("parkId")?.trim() || null;
   const shopIdFilter = req.nextUrl.searchParams.get("shopId")?.trim() || null;
   const targetShop = shopIdFilter ? await getShopById(shopIdFilter) : null;
 
@@ -21,6 +27,7 @@ export async function GET(req: NextRequest) {
   const stream = new ReadableStream({
     start(controller) {
       let closed = false;
+      let polling = false;
       const seenNotifIds = new Set<string>();
       let lastCheckedIso = new Date(Date.now() - 10_000).toISOString();
 
@@ -35,6 +42,9 @@ export async function GET(req: NextRequest) {
 
       const send = (event: ManomayStreamEvent) => {
         if (event.type === "order_updated") {
+          if (parkIdFilter && event.payload.parkId !== parkIdFilter) {
+            return;
+          }
           if (tableFilter && event.payload.tableNumber !== tableFilter) {
             return;
           }
@@ -59,42 +69,59 @@ export async function GET(req: NextRequest) {
       const unsubscribe = subscribeManomayEvents(send);
 
       const dbPoll = setInterval(async () => {
-        if (closed) return;
+        if (closed || polling) return;
+        polling = true;
         try {
           const pool = await ensureSupabasePool();
-          if (!pool) return;
-          const { rows } = tableFilter
-            ? await pool.query(
-                "SELECT * FROM notifications WHERE table_number = $1 AND created_at > $2 ORDER BY created_at ASC LIMIT 20",
-                [tableFilter, lastCheckedIso]
+          if (pool) {
+            const { rows } = tableFilter
+              ? await pool.query(
+                  "SELECT * FROM notifications WHERE table_number = $1 AND created_at > $2 ORDER BY created_at ASC LIMIT 20",
+                  [tableFilter, lastCheckedIso]
+                )
+              : await pool.query(
+                  "SELECT * FROM notifications WHERE created_at > $1 ORDER BY created_at ASC LIMIT 20",
+                  [lastCheckedIso]
+                );
+            for (const r of rows) {
+              const createdAt = new Date(String(r.created_at)).toISOString();
+              if (createdAt > lastCheckedIso) lastCheckedIso = createdAt;
+              send({
+                type: "order_updated",
+                payload: {
+                  id: String(r.id),
+                  parkId: String(r.park_id),
+                  tableNumber: String(r.table_number),
+                  orderId: String(r.order_id),
+                  kotCode: String(r.kot_code),
+                  shopName: String(r.shop_name),
+                  stallNumber: String(r.stall_number),
+                  status: r.status,
+                  message: String(r.message),
+                  createdAt,
+                },
+              });
+            }
+          } else {
+            // Cross-lambda real-time sync via Supabase Storage orders.json
+            await hydrateOrdersFromStorage(true);
+            const recent = [...getMemoryStore().notifications]
+              .filter(
+                (n) =>
+                  n.createdAt >= lastCheckedIso && !seenNotifIds.has(n.id)
               )
-            : await pool.query(
-                "SELECT * FROM notifications WHERE created_at > $1 ORDER BY created_at ASC LIMIT 20",
-                [lastCheckedIso]
-              );
-          for (const r of rows) {
-            const createdAt = new Date(String(r.created_at)).toISOString();
-            if (createdAt > lastCheckedIso) lastCheckedIso = createdAt;
-            send({
-              type: "order_updated",
-              payload: {
-                id: String(r.id),
-                parkId: String(r.park_id),
-                tableNumber: String(r.table_number),
-                orderId: String(r.order_id),
-                kotCode: String(r.kot_code),
-                shopName: String(r.shop_name),
-                stallNumber: String(r.stall_number),
-                status: r.status,
-                message: String(r.message),
-                createdAt,
-              },
-            });
+              .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+            for (const n of recent) {
+              if (n.createdAt > lastCheckedIso) lastCheckedIso = n.createdAt;
+              send({ type: "order_updated", payload: n });
+            }
           }
         } catch {
           // Keep stream alive
+        } finally {
+          polling = false;
         }
-      }, 2500);
+      }, 2000);
 
       const keepalive = setInterval(() => {
         send({ type: "heartbeat", payload: { ts: new Date().toISOString() } });

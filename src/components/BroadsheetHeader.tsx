@@ -21,6 +21,7 @@ const headerRoleCache = new Map<
 
 export function BroadsheetHeader() {
   const pathname = usePathname();
+  const cartParkId = useCartStore((s) => s.parkId);
   const tableNumber = useCartStore((s) => s.tableNumber);
   const sessionVerified = useCartStore((s) => s.sessionVerified);
   const totalItems = useCartStore((s) => s.getTotalItems());
@@ -63,7 +64,7 @@ export function BroadsheetHeader() {
   }, []);
 
   useEffect(() => {
-    const cacheKey = scope || "default";
+    const cacheKey = `${scope || "default"}:${cartParkId}`;
     const cached = headerRoleCache.get(cacheKey);
     if (cached && Date.now() - cached.ts < 15_000) {
       setRole(cached.role);
@@ -74,7 +75,10 @@ export function BroadsheetHeader() {
       return;
     }
 
-    const url = scope ? `/api/auth/role?scope=${scope}` : "/api/auth/role";
+    const params = new URLSearchParams();
+    if (scope) params.set("scope", scope);
+    if (cartParkId) params.set("parkId", cartParkId);
+    const url = `/api/auth/role?${params.toString()}`;
     fetch(url, { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
@@ -82,7 +86,10 @@ export function BroadsheetHeader() {
         const nextName: string | null = d.session?.name ?? null;
         const nextShopId: string | null = d.session?.shopId ?? null;
         const nextParkId: string =
-          d.session?.assignedParkId || d.session?.parkId || "park-indiranagar-01";
+          d.session?.assignedParkId ||
+          cartParkId ||
+          d.session?.parkId ||
+          "park-indiranagar-01";
         const nextTvEnabled: boolean = d.tvBoardEnabled !== false;
         headerRoleCache.set(cacheKey, {
           role: nextRole,
@@ -99,7 +106,7 @@ export function BroadsheetHeader() {
         setTvBoardEnabled(nextTvEnabled);
       })
       .catch(() => {});
-  }, [scope]);
+  }, [scope, cartParkId]);
 
   const handleSignOut = async () => {
     headerRoleCache.clear();
@@ -145,27 +152,8 @@ export function BroadsheetHeader() {
                 label: "Vendor Portal",
                 match: "/portal",
               },
-              ...(tvBoardEnabled
-                ? [
-                    {
-                      href: `/park/${encodeURIComponent(parkId)}/board?from=vendor`,
-                      label: "TV Board",
-                      match: "/board",
-                    },
-                  ]
-                : []),
             ]
-          : role === "super-admin"
-            ? tvBoardEnabled
-              ? [
-                  {
-                    href: `/park/${encodeURIComponent(parkId)}/board?from=admin`,
-                    label: "TV Board",
-                    match: "/board",
-                  },
-                ]
-              : []
-            : [];
+          : [];
 
   return (
     <header className="border-b border-[#EAE4DA] bg-[#FAF8F4]">

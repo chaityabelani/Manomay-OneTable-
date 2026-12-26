@@ -10,8 +10,12 @@ import { useCartStore } from "@/store/useCartStore";
 import type { OrderDTO } from "@/types/manomay";
 
 export function LiveTicketWidget() {
+  const parkId = useCartStore((s) => s.parkId) || "park-indiranagar-01";
   const tableNumber = useCartStore((s) => s.tableNumber) || "TBL-08";
-  const { orders, loading, connectionMode } = useLiveTickets({ tableNumber });
+  const { orders, loading, connectionMode } = useLiveTickets({
+    tableNumber,
+    parkId,
+  });
 
   const displayOrders = orders.slice(0, 3);
   const totalFood = displayOrders.reduce((sum, o) => sum + o.subtotal, 0);
@@ -122,7 +126,9 @@ export function LiveTicketWidget() {
           {receiptCode ? `PARENT ORDERGROUP · ${receiptCode}` : "READY FOR ORDERING"}
         </span>
         <Link
-          href={`/confirmation?table=${encodeURIComponent(tableNumber)}`}
+          href={`/confirmation?table=${encodeURIComponent(
+            tableNumber
+          )}&park=${encodeURIComponent(parkId)}`}
           className="mono-num inline-flex items-center gap-1 font-semibold text-[#1C1917] hover:text-[#C84B31]"
         >
           <span>INSPECT LIVE RECEIPT</span>

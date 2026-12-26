@@ -16,6 +16,7 @@ interface ThumbDockProps {
  */
 export function ThumbDock({ onSearchClick }: ThumbDockProps) {
   const pathname = usePathname();
+  const parkId = useCartStore((s) => s.parkId);
   const tableNumber = useCartStore((s) => s.tableNumber);
   const totalItems = useCartStore((s) => s.getTotalItems());
   const subtotal = useCartStore((s) => s.getSubtotal());
@@ -62,7 +63,9 @@ export function ThumbDock({ onSearchClick }: ThumbDockProps) {
 
         {/* Live KOT */}
         <Link
-          href={`/confirmation?table=${encodeURIComponent(tableNumber || "TBL-08")}`}
+          href={`/confirmation?table=${encodeURIComponent(
+            tableNumber || "TBL-08"
+          )}${parkId ? `&park=${encodeURIComponent(parkId)}` : ""}`}
           className={`min-h-[48px] flex-1 rounded-[4px] border px-3 flex items-center justify-center gap-2 text-xs font-semibold transition-colors ${
             isLive
               ? "border-[#2D5A43] bg-[#2D5A43] text-[#FAF8F4]"

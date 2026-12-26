@@ -14,8 +14,8 @@ export const dynamic = "force-dynamic";
 export default async function BroadsheetHomePage() {
   const [sampleSignedToken, shops, park] = await Promise.all([
     Promise.resolve(signTableToken(DEFAULT_PARK_ID, "TBL-08")),
-    listShops(),
-    getFoodPark(),
+    listShops(DEFAULT_PARK_ID, true),
+    getFoodPark(DEFAULT_PARK_ID, true),
   ]);
 
   return (

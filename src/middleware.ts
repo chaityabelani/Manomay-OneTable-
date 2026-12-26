@@ -33,7 +33,7 @@ const ROLE_RULES: Array<{ prefix: string; allowedRoles: string[] }> = [
   { prefix: "/vendor", allowedRoles: ["vendor"] },
   { prefix: "/portal", allowedRoles: ["vendor"] },
   { prefix: "/admin", allowedRoles: ["super-admin"] },
-  { prefix: "/park", allowedRoles: ["customer", "vendor", "super-admin"] },
+  { prefix: "/park", allowedRoles: ["customer"] },
   { prefix: "/home", allowedRoles: ["customer"] },
 ];
 
