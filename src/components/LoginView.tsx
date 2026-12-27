@@ -2,16 +2,9 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, Eye, EyeOff, KeyRound, Lock, LogOut, ShieldCheck, Store, User } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { ArrowRight, Eye, EyeOff, KeyRound, Lock, ShieldCheck, Store, User } from "lucide-react";
 import type { UserRole } from "@/types/manomay";
-
-interface SessionInfo {
-  userId: string;
-  name: string;
-  role: UserRole;
-  shopId?: string;
-}
 
 const ROLE_CONFIG: Record<
   UserRole,
@@ -55,7 +48,6 @@ interface LoginViewProps {
 }
 
 export function LoginView({ initialRole }: LoginViewProps = {}) {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const required = searchParams.get("required") as UserRole | null;
   const denied = searchParams.get("denied");
@@ -73,27 +65,23 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [mfaPin, setMfaPin] = useState("");
-  const [session, setSession] = useState<SessionInfo | null>(null);
   const [supabaseAuthActive, setSupabaseAuthActive] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    fetch(`/api/auth/role?scope=${encodeURIComponent(selectedRole)}`, {
-      cache: "no-store",
-    })
+    fetch("/api/auth/role", { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
         if (!active) return;
-        setSession(d.session ?? null);
         setSupabaseAuthActive(Boolean(d.supabaseAuthConfigured));
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [selectedRole]);
+  }, []);
 
   const switchRole = (role: UserRole) => {
     setSelectedRole(role);
@@ -139,15 +127,6 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const handleSignOut = async () => {
-    const scope = session?.role || selectedRole;
-    await fetch(`/api/auth/role?scope=${encodeURIComponent(scope)}`, {
-      method: "DELETE",
-    });
-    setSession(null);
-    router.refresh();
   };
 
   const activeConfig = ROLE_CONFIG[selectedRole];
@@ -203,74 +182,14 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
             )}
           </div>
 
-          {session ? (
-            <div className="mt-8 rounded-[4px] border border-[#2D5A43] bg-[#FFFFFF] p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="mono-num text-[10px] uppercase text-[#2D5A43] font-semibold">
-                    CURRENTLY SIGNED IN · {session.role.toUpperCase()}
-                  </div>
-                  <div className="font-serif text-lg font-bold">{session.name}</div>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleSignOut}
-                  className="mono-num inline-flex items-center gap-1 rounded-[4px] border border-[#EAE4DA] px-2.5 py-1.5 text-xs text-[#C84B31] hover:border-[#C84B31]"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  <span>Sign Out</span>
-                </button>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                {session.role === "customer" && (
-                  <>
-                    <Link
-                      href="/menu?table=08"
-                      className="stamp-btn bg-[#C84B31] text-[#FFFFFF] px-3.5 py-2 text-xs font-semibold"
-                    >
-                      Open Menu →
-                    </Link>
-                    <Link
-                      href="/dashboard"
-                      className="stamp-btn bg-[#1E1B18] text-[#FAF8F4] px-3.5 py-2 text-xs font-semibold"
-                    >
-                      User Dashboard →
-                    </Link>
-                  </>
-                )}
-                {session.role === "vendor" && (
-                  <Link
-                    href={
-                      session.shopId
-                        ? `/portal/${encodeURIComponent(session.shopId)}/dashboard`
-                        : "/signup/vendor"
-                    }
-                    className="stamp-btn bg-[#C84B31] text-[#FFFFFF] px-3.5 py-2 text-xs font-semibold"
-                  >
-                    Enter Vendor Portal →
-                  </Link>
-                )}
-                {session.role === "super-admin" && (
-                  <Link
-                    href="/admin"
-                    className="stamp-btn bg-[#2D5A43] text-[#FFFFFF] px-3.5 py-2 text-xs font-semibold"
-                  >
-                    Enter Admin Center →
-                  </Link>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div className="mt-8 pt-5 border-t border-[#EAE4DA] text-xs text-[#6B645C] mono-num flex items-center justify-between gap-2">
-              <span>PROTECTED BY EDGE JWT · RBAC ISOLATION</span>
-              {supabaseAuthActive && (
-                <span className="text-[#2D5A43] font-semibold">
-                  SUPABASE AUTH LIVE
-                </span>
-              )}
-            </div>
-          )}
+          <div className="mt-8 pt-5 border-t border-[#EAE4DA] text-xs text-[#6B645C] mono-num flex items-center justify-between gap-2">
+            <span>PROTECTED BY EDGE JWT · RBAC ISOLATION</span>
+            {supabaseAuthActive && (
+              <span className="text-[#2D5A43] font-semibold">
+                SUPABASE AUTH LIVE
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Right 6 Columns: Clean Credential Form */}
