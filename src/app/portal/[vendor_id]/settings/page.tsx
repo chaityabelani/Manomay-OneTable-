@@ -590,7 +590,7 @@ export default function VendorProfileSettingsPage() {
 
           <button
             type="submit"
-            className="stamp-btn inline-flex items-center gap-1.5 bg-[#1E1B18] text-[#FAF8F4] px-4 py-2 text-xs font-semibold"
+            className="min-h-[42px] w-full sm:w-auto stamp-btn inline-flex items-center justify-center gap-1.5 bg-[#1E1B18] text-[#FAF8F4] px-4 py-2 text-xs font-semibold"
           >
             <Save className="h-3.5 w-3.5" />
             <span>Save Profile</span>
@@ -709,8 +709,70 @@ export default function VendorProfileSettingsPage() {
         </div>
       </form>
 
-      {/* Inventory Table */}
-      <div className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] overflow-x-auto">
+      {/* Inventory: mobile card view + desktop table */}
+      <div className="md:hidden space-y-3">
+        {products.map((prod) => (
+          <div
+            key={prod.id}
+            className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-4 space-y-3"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <FoodThumbnail
+                  productId={prod.id}
+                  imageUrl={prod.imageUrl}
+                  alt={prod.name}
+                  size="sm"
+                />
+                <div className="min-w-0">
+                  <div className="font-semibold text-sm truncate">{prod.name}</div>
+                  <div className="mono-num text-[11px] text-[#6B645C]">
+                    {prod.category} · <strong className="text-[#1E1B18]">₹{prod.price}</strong>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={busyProductId === prod.id}
+                onClick={() => deleteDish(prod.id)}
+                aria-label={`Delete ${prod.name}`}
+                className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-[4px] border border-[#EAE4DA] text-[#6B645C] hover:text-[#C84B31] disabled:opacity-60 shrink-0"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-dashed border-[#EAE4DA]">
+              <button
+                type="button"
+                disabled={busyProductId === prod.id}
+                onClick={() => toggleVeg(prod.id, !prod.isVeg)}
+                className={`min-h-[40px] mono-num inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-[4px] border text-[11px] font-semibold disabled:opacity-60 ${
+                  prod.isVeg
+                    ? "border-[#2D5A43] bg-[#FAF8F4] text-[#2D5A43]"
+                    : "border-[#C84B31] bg-[#FAF8F4] text-[#C84B31]"
+                }`}
+              >
+                <DietMark isVeg={prod.isVeg} size="sm" />
+                <span>{prod.isVeg ? "VEG" : "NON-VEG"}</span>
+              </button>
+              <button
+                type="button"
+                disabled={busyProductId === prod.id}
+                onClick={() => toggle86(prod.id, !prod.isAvailable)}
+                className={`min-h-[40px] mono-num px-2.5 py-1.5 rounded-[4px] border text-[11px] font-semibold disabled:opacity-60 ${
+                  prod.isAvailable
+                    ? "border-[#2D5A43] text-[#2D5A43] bg-[#FAF8F4]"
+                    : "border-[#C84B31] bg-[#C84B31] text-[#FFFFFF]"
+                }`}
+              >
+                {prod.isAvailable ? "ACTIVE" : "86’D"}
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="hidden md:block border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] overflow-x-auto">
         <table className="w-full text-left border-collapse text-xs">
           <thead>
             <tr className="border-b border-[#1E1B18] bg-[#FAF8F4] mono-num text-[10px] uppercase text-[#6B645C]">
@@ -822,24 +884,24 @@ export default function VendorProfileSettingsPage() {
             <Tag className="h-4 w-4 text-[#C84B31]" />
             <span>Stall Coupons ({coupons.length})</span>
           </h3>
-          <div className="flex gap-2 text-xs">
+          <div className="flex flex-col sm:flex-row gap-2 text-xs">
             <input
               type="text"
               value={cpnCode}
               onChange={(e) => setCpnCode(e.target.value.toUpperCase())}
               placeholder="CODE20"
-              className="flex-1 mono-num rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 py-2"
+              className="min-h-[42px] flex-1 min-w-0 mono-num rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 py-2"
             />
             <input
               type="number"
               value={cpnValue}
               onChange={(e) => setCpnValue(e.target.value)}
               placeholder="% Off"
-              className="w-20 mono-num rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 py-2"
+              className="min-h-[42px] w-full sm:w-20 mono-num rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 py-2"
             />
             <button
               type="submit"
-              className="stamp-btn bg-[#1E1B18] text-[#FAF8F4] px-3 py-2 font-semibold"
+              className="min-h-[42px] stamp-btn bg-[#1E1B18] text-[#FAF8F4] px-3 py-2 font-semibold"
             >
               Create
             </button>
@@ -859,25 +921,25 @@ export default function VendorProfileSettingsPage() {
               Avail: ₹{availableBalance}
             </span>
           </div>
-          <div className="flex gap-2 text-xs">
+          <div className="flex flex-col sm:flex-row gap-2 text-xs">
             <input
               type="number"
               min={1}
               value={withdrawAmt}
               onChange={(e) => setWithdrawAmt(e.target.value)}
               placeholder="Amount ₹"
-              className="w-28 mono-num rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 py-2"
+              className="min-h-[42px] w-full sm:w-28 mono-num rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 py-2"
             />
             <input
               type="text"
               value={withdrawDest}
               onChange={(e) => setWithdrawDest(e.target.value)}
               placeholder="UPI ID / Bank Ref"
-              className="flex-1 rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 py-2"
+              className="min-h-[42px] flex-1 min-w-0 rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-3 py-2"
             />
             <button
               type="submit"
-              className="stamp-btn bg-[#2D5A43] text-[#FFFFFF] px-3 py-2 font-semibold"
+              className="min-h-[42px] stamp-btn bg-[#2D5A43] text-[#FFFFFF] px-3 py-2 font-semibold"
             >
               Payout
             </button>

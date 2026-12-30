@@ -137,9 +137,9 @@ export default function CheckoutPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF8F4] text-[#1E1B18] pb-44">
+    <div className="min-h-screen bg-[#FAF8F4] text-[#1E1B18] pb-[calc(11.5rem+env(safe-area-inset-bottom))]">
       <BroadsheetHeader />
-      <main className="mx-auto max-w-3xl px-4 sm:px-6 py-6 sm:py-8 space-y-5">
+      <main className="mx-auto max-w-3xl px-4 sm:px-6 py-5 sm:py-8 space-y-5">
         <div className="flex items-center justify-between">
           <Link
             href="/cart"
@@ -363,7 +363,7 @@ export default function CheckoutPage() {
 
       {/* Block 3: Thumb-Zone Fixed Slide-to-Pay Bar */}
       {mounted && items.length > 0 && (
-        <div className="fixed bottom-0 inset-x-0 z-40 border-t border-[#1E1B18] bg-[#FAF8F4]/95 px-4 py-3">
+        <div className="fixed bottom-0 inset-x-0 z-40 border-t border-[#1E1B18] bg-[#FAF8F4]/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           <div className="mx-auto max-w-3xl">
             <SlideToPay
               amount={grandTotal}

@@ -7,12 +7,22 @@
     background-color: #FAF8F4;
     color: #1E1B18;
     -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
   }
 
   body {
     background-color: #FAF8F4;
     color: #1E1B18;
     font-family: var(--font-plex-sans), system-ui, sans-serif;
+  }
+
+  /* Prevent iOS Safari zoom on input focus while keeping compact desktop sizing */
+  @media (max-width: 639px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+    select,
+    textarea {
+      font-size: 16px;
+    }
   }
 
   .font-serif {

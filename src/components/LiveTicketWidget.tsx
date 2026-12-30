@@ -29,8 +29,8 @@ export function LiveTicketWidget() {
   };
 
   return (
-    <div className="lg:col-span-5 border-t lg:border-t-0 lg:border-l border-[#1C1917] bg-[#F6F3EC] p-6 sm:p-8 flex flex-col justify-between">
-      <div className="border border-[#1C1917] bg-[#FCFBF7] rounded-[4px] p-5">
+    <div className="lg:col-span-5 border-t lg:border-t-0 lg:border-l border-[#1C1917] bg-[#F6F3EC] p-5 sm:p-8 flex flex-col justify-between">
+      <div className="border border-[#1C1917] bg-[#FCFBF7] rounded-[4px] p-4 sm:p-5">
         <div className="flex items-center justify-between border-b border-[#1C1917] pb-3">
           <div className="flex items-center gap-2">
             <span className="h-2 w-2 rounded-full bg-[#2D5A43] anim-simmer-pulse" />

@@ -146,15 +146,15 @@ export default function VendorStallStatisticsPage() {
             Daily gross stall sales (INR)
           </p>
 
-          <div className="flex items-end justify-between gap-2 h-44 pt-4 border-b border-[#1E1B18]">
+          <div className="flex items-end justify-between gap-1 sm:gap-2 h-44 pt-4 border-b border-[#1E1B18]">
             {stats.dailySeries.map((pt) => {
               const pct = Math.max(10, Math.round((pt.rev / maxDailyRev) * 100));
               return (
                 <div
                   key={pt.day}
-                  className="flex-1 flex flex-col items-center justify-end h-full gap-1.5"
+                  className="flex-1 min-w-0 flex flex-col items-center justify-end h-full gap-1.5"
                 >
-                  <span className="mono-num text-[10px] text-[#6B645C]">
+                  <span className="mono-num text-[9px] sm:text-[10px] text-[#6B645C] truncate max-w-full">
                     ₹{pt.rev}
                   </span>
                   <div
@@ -167,9 +167,9 @@ export default function VendorStallStatisticsPage() {
               );
             })}
           </div>
-          <div className="flex justify-between gap-2 pt-2 mono-num text-[10px] text-[#6B645C]">
+          <div className="flex justify-between gap-1 sm:gap-2 pt-2 mono-num text-[9px] sm:text-[10px] text-[#6B645C]">
             {stats.dailySeries.map((pt) => (
-              <span key={pt.day} className="flex-1 text-center">
+              <span key={pt.day} className="flex-1 text-center truncate">
                 {pt.day}
               </span>
             ))}
@@ -197,14 +197,14 @@ export default function VendorStallStatisticsPage() {
                 const widthPct = Math.max(8, Math.round((sku.rev / maxSkuRev) * 100));
                 return (
                   <div key={sku.name} className="space-y-1">
-                    <div className="flex justify-between text-xs">
-                      <span className="font-semibold">
+                    <div className="flex justify-between gap-2 text-xs">
+                      <span className="font-semibold truncate min-w-0">
                         {sku.name}{" "}
                         <span className="mono-num text-[#6B645C]">
                           ({sku.qty} sold)
                         </span>
                       </span>
-                      <span className="mono-num font-bold">₹{sku.rev}</span>
+                      <span className="mono-num font-bold shrink-0">₹{sku.rev}</span>
                     </div>
                     <div className="h-2.5 w-full rounded-[2px] bg-[#FAF8F4] border border-[#EAE4DA] overflow-hidden">
                       <div

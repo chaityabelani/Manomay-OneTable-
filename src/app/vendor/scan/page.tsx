@@ -231,7 +231,96 @@ export default function VendorMenuScanPage() {
               </div>
             )}
 
-            <div className="overflow-x-auto border border-[#D6CFC2] rounded-[4px]">
+            <div className="md:hidden space-y-3">
+              {dishes.map((dish, idx) => (
+                <div
+                  key={idx}
+                  className="border border-[#1C1917] bg-[#FFFFFF] rounded-[4px] p-4 space-y-3 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => updateDish(idx, { isVeg: !dish.isVeg })}
+                      className="min-h-[38px] inline-flex items-center gap-2 rounded-[4px] border border-[#1C1917] bg-[#F6F3EC] px-2.5 py-1"
+                    >
+                      <DietMark isVeg={dish.isVeg} size="sm" showLabel={true} />
+                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateDish(idx, {
+                            isJainAvailable: !dish.isJainAvailable,
+                          })
+                        }
+                        className={`min-h-[38px] mono-num px-2.5 py-1 rounded-[4px] border ${
+                          dish.isJainAvailable
+                            ? "border-[#2D5A43] text-[#2D5A43] bg-[#F6F3EC]"
+                            : "border-[#D6CFC2] text-[#9C9488]"
+                        }`}
+                      >
+                        {dish.isJainAvailable ? "JAIN" : "NO JAIN"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateDish(idx, { isAvailable: !dish.isAvailable })
+                        }
+                        className={`min-h-[38px] mono-num px-2.5 py-1 rounded-[4px] border font-semibold ${
+                          dish.isAvailable
+                            ? "border-[#2D5A43] text-[#2D5A43]"
+                            : "border-[#C84B31] bg-[#C84B31] text-[#FCFBF7]"
+                        }`}
+                      >
+                        {dish.isAvailable ? "LIVE" : "86’D"}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <input
+                      type="text"
+                      value={dish.name}
+                      onChange={(e) => updateDish(idx, { name: e.target.value })}
+                      placeholder="Dish name"
+                      className="min-h-[40px] w-full rounded-[4px] border border-[#D6CFC2] bg-[#FCFBF7] px-2.5 py-1.5 font-medium"
+                    />
+                    <div className="grid grid-cols-3 gap-2">
+                      <input
+                        type="text"
+                        value={dish.category}
+                        onChange={(e) =>
+                          updateDish(idx, { category: e.target.value })
+                        }
+                        placeholder="Category"
+                        className="col-span-1 min-h-[40px] rounded-[4px] border border-[#D6CFC2] bg-[#FCFBF7] px-2 py-1 mono-num"
+                      />
+                      <input
+                        type="number"
+                        value={dish.price}
+                        onChange={(e) =>
+                          updateDish(idx, { price: Number(e.target.value) || 0 })
+                        }
+                        placeholder="₹ Price"
+                        className="min-h-[40px] rounded-[4px] border border-[#D6CFC2] bg-[#FCFBF7] px-2 py-1 mono-num font-bold"
+                      />
+                      <input
+                        type="number"
+                        value={dish.estimatedPrepMinutes}
+                        onChange={(e) =>
+                          updateDish(idx, {
+                            estimatedPrepMinutes: Number(e.target.value) || 5,
+                          })
+                        }
+                        placeholder="Prep m"
+                        className="min-h-[40px] rounded-[4px] border border-[#D6CFC2] bg-[#FCFBF7] px-2 py-1 mono-num"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto border border-[#D6CFC2] rounded-[4px]">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-[#F6F3EC] border-b border-[#1C1917] mono-num text-[11px] uppercase text-[#6B645C]">

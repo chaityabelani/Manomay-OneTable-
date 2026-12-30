@@ -186,10 +186,10 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
   return (
     <div className="min-h-screen bg-[#FAF8F4] text-[#1E1B18]">
       <BroadsheetHeader />
-      <main className="mx-auto max-w-4xl px-4 sm:px-6 py-8 sm:py-12">
+      <main className="mx-auto max-w-4xl px-4 sm:px-6 py-4 sm:py-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] overflow-hidden">
           {/* Left Context Panel */}
-          <div className="lg:col-span-5 p-7 bg-[#FAF8F4] border-b lg:border-b-0 lg:border-r border-[#1E1B18] flex flex-col justify-between">
+          <div className="lg:col-span-5 p-5 sm:p-7 bg-[#FAF8F4] border-b lg:border-b-0 lg:border-r border-[#1E1B18] flex flex-col justify-between">
             <div>
               <div className="mono-num inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest border border-[#1E1B18] bg-[#FFFFFF] px-2.5 py-1 rounded-[4px]">
                 {isVendor ? (
@@ -200,7 +200,7 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
                 <span>{isVendor ? "VENDOR PORTAL" : "CONSUMER PORTAL"}</span>
               </div>
 
-              <h1 className="mt-5 font-serif text-3xl font-bold tracking-tight text-[#1E1B18]">
+              <h1 className="mt-4 sm:mt-5 font-serif text-2xl sm:text-3xl font-bold tracking-tight text-[#1E1B18]">
                 {title}
               </h1>
               <p className="mt-3 text-sm text-[#6B645C] leading-relaxed">
@@ -243,7 +243,7 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
           </div>
 
           {/* Right Form Panel */}
-          <div className="lg:col-span-7 p-7 sm:p-9">
+          <div className="lg:col-span-7 p-5 sm:p-9">
             <form onSubmit={handleSubmit} className="space-y-4">
               {isSignup && (
                 <div>

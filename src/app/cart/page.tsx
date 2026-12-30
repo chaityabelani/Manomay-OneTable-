@@ -119,9 +119,9 @@ export default function CartPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF8F4] text-[#1E1B18] pb-28">
+    <div className="min-h-screen bg-[#FAF8F4] text-[#1E1B18] pb-[calc(7.5rem+env(safe-area-inset-bottom))]">
       <BroadsheetHeader />
-      <main className="mx-auto max-w-3xl px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+      <main className="mx-auto max-w-3xl px-4 sm:px-6 py-5 sm:py-8 space-y-5 sm:space-y-6">
         <div className="flex items-center justify-between">
           <Link
             href="/menu"
@@ -165,13 +165,13 @@ export default function CartPage() {
           </div>
         )}
 
-        <section className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-5 sm:p-7">
+        <section className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-4 sm:p-7">
           <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#1E1B18] pb-4">
             <div>
               <span className="mono-num text-[11px] uppercase tracking-widest text-[#6B645C]">
                 YOUR TABLE TRAY
               </span>
-              <h1 className="font-serif text-3xl font-bold text-[#1E1B18]">
+              <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#1E1B18]">
                 Unified Ticket
               </h1>
             </div>
@@ -248,16 +248,16 @@ export default function CartPage() {
                     {group.items.map((item) => (
                       <div
                         key={item.lineKey}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-[#EAE4DA] bg-[#FAF8F4] p-3.5"
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[4px] border border-[#EAE4DA] bg-[#FAF8F4] p-3 sm:p-3.5"
                       >
-                        <div className="flex items-center gap-2.5 min-w-[180px] flex-1">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
                           <FoodThumbnail productId={item.productId} alt={item.name} size="sm" />
-                          <div className="flex items-start gap-2">
-                            <div className="pt-1">
+                          <div className="flex items-start gap-2 min-w-0">
+                            <div className="pt-1 shrink-0">
                               <DietMark isVeg={item.isVeg} />
                             </div>
-                            <div>
-                              <div className="font-serif text-base font-semibold text-[#1E1B18]">
+                            <div className="min-w-0">
+                              <div className="font-serif text-base font-semibold text-[#1E1B18] break-words">
                                 {item.name}
                               </div>
                               <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[#6B645C] mono-num">
@@ -275,7 +275,7 @@ export default function CartPage() {
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2.5">
+                        <div className="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-2.5 pt-2 sm:pt-0 border-t sm:border-t-0 border-[#EAE4DA]">
                           <div className="min-h-[44px] inline-flex items-center rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF]">
                             <button
                               type="button"

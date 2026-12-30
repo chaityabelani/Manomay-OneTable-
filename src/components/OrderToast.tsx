@@ -63,7 +63,7 @@ export function OrderToast({ notification, onDismiss }: OrderToastProps) {
           type="button"
           onClick={() => onDismiss(notification.id)}
           aria-label="Dismiss notification"
-          className="text-[#6B645C] hover:text-[#1C1917]"
+          className="min-h-[36px] min-w-[36px] -mr-1.5 -mt-1.5 flex items-center justify-center rounded-[4px] text-[#6B645C] hover:text-[#1C1917] hover:bg-[#EAE4DA]/50 shrink-0"
         >
           <X className="h-4 w-4" />
         </button>

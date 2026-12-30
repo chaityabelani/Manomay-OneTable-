@@ -747,20 +747,20 @@ export function AdminControlClient({
   }, [orders, shops, users, payouts, grossGmv]);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-      {/* Dense Command Sidebar */}
+    <div className="mx-auto max-w-7xl px-4 sm:px-6 py-4 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
+      {/* Dense Command Sidebar on desktop; compact horizontal tabs on < lg */}
       <aside className="lg:col-span-3 space-y-4">
-        <div className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-4 space-y-4">
+        <div className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] p-3.5 sm:p-4 space-y-3 sm:space-y-4">
           <div>
             <span className="mono-num inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-widest text-[#2D5A43]">
               {isOwner && <Crown className="h-3 w-3 text-[#C98A1C]" />}
               {isOwner ? "MANOMAY OWNER · MULTI-PARK" : "FOOD PARK ADMIN · SCOPED"}
             </span>
-            <h1 className="mt-1 font-serif text-2xl font-bold">Governance</h1>
-            <div className="mt-1 mono-num text-[11px] font-semibold text-[#1E1B18]">
+            <h1 className="mt-1 font-serif text-xl sm:text-2xl font-bold">Governance</h1>
+            <div className="mt-0.5 sm:mt-1 mono-num text-[11px] font-semibold text-[#1E1B18] truncate">
               {activePark.name}
             </div>
-            <div className="mono-num text-[10px] text-[#6B645C]">
+            <div className="mono-num text-[10px] text-[#6B645C] truncate">
               {activePark.city}
             </div>
           </div>
@@ -773,7 +773,7 @@ export function AdminControlClient({
               <select
                 value={activePark.id}
                 onChange={(e) => loadAdmin(e.target.value)}
-                className="min-h-[38px] mono-num w-full rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-2.5 text-xs font-semibold focus:outline-none"
+                className="min-h-[40px] mono-num w-full rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-2.5 text-xs font-semibold focus:outline-none"
               >
                 {parks.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -784,7 +784,7 @@ export function AdminControlClient({
             </div>
           )}
 
-          <nav className="space-y-1.5">
+          <nav className="flex lg:flex-col gap-1.5 overflow-x-auto no-scrollbar pb-1 lg:pb-0">
             {[
               { id: "health", label: "Platform Health", icon: Activity },
               ...(isOwner
@@ -815,10 +815,10 @@ export function AdminControlClient({
                   key={item.id}
                   type="button"
                   onClick={() => setTab(item.id as AdminTab)}
-                  className={`w-full flex items-center gap-2.5 rounded-[4px] px-3 py-2.5 text-xs font-semibold border transition-colors ${
+                  className={`min-h-[40px] shrink-0 lg:w-full flex items-center gap-2 rounded-[4px] px-3 py-2 text-xs font-semibold border whitespace-nowrap transition-colors ${
                     active
                       ? "border-[#1E1B18] bg-[#1E1B18] text-[#FAF8F4]"
-                      : "border-transparent hover:border-[#EAE4DA] hover:bg-[#FAF8F4]"
+                      : "border-[#EAE4DA] lg:border-transparent bg-[#FAF8F4] lg:bg-transparent hover:border-[#EAE4DA] hover:bg-[#FAF8F4]"
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
@@ -828,22 +828,22 @@ export function AdminControlClient({
             })}
           </nav>
 
-          <div className="pt-3 border-t border-[#EAE4DA] space-y-2">
+          <div className="pt-2 sm:pt-3 border-t border-[#EAE4DA] grid grid-cols-2 lg:grid-cols-1 gap-2">
             <button
               type="button"
               onClick={() => loadAdmin()}
               disabled={refreshing}
-              className="w-full inline-flex items-center justify-center gap-1.5 rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] py-2 text-xs font-semibold text-[#1E1B18] hover:bg-[#EAE4DA]/50 disabled:opacity-60"
+              className="min-h-[40px] w-full inline-flex items-center justify-center gap-1.5 rounded-[4px] border border-[#1E1B18] bg-[#FAF8F4] px-2.5 py-2 text-xs font-semibold text-[#1E1B18] hover:bg-[#EAE4DA]/50 disabled:opacity-60 whitespace-nowrap"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
-              <span>{refreshing ? "Refreshing…" : "Refresh Live Data"}</span>
+              <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${refreshing ? "animate-spin" : ""}`} />
+              <span>{refreshing ? "Refreshing…" : "Refresh Data"}</span>
             </button>
             <a
               href={isOwner ? "/api/admin/export" : `/api/admin/export?parkId=${encodeURIComponent(activePark.id)}`}
-              className="stamp-btn w-full inline-flex items-center justify-center gap-1.5 bg-[#1E1B18] text-[#FAF8F4] py-2 text-xs font-semibold"
+              className="min-h-[40px] stamp-btn w-full inline-flex items-center justify-center gap-1.5 bg-[#1E1B18] text-[#FAF8F4] px-2.5 py-2 text-xs font-semibold whitespace-nowrap"
             >
-              <Download className="h-3.5 w-3.5" />
-              <span>{isOwner ? "Global Metrics (.XLSX)" : "Park Metrics (.XLSX)"}</span>
+              <Download className="h-3.5 w-3.5 shrink-0" />
+              <span>{isOwner ? "Global (.XLSX)" : "Park (.XLSX)"}</span>
             </a>
           </div>
         </div>
@@ -1335,54 +1335,97 @@ export function AdminControlClient({
                   No Food-Park Admins created yet.
                 </p>
               ) : (
-                <div className="border border-[#EAE4DA] rounded-[4px] overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="border-b border-[#1E1B18] bg-[#FAF8F4] mono-num text-[10px] uppercase text-[#6B645C]">
-                        <th className="p-3">Admin</th>
-                        <th className="p-3">Assigned Food Park</th>
-                        <th className="p-3">MFA Code</th>
-                        <th className="p-3">Status</th>
-                        <th className="p-3 text-right">Access</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#EAE4DA]">
-                      {parkAdmins.map((pa) => (
-                        <tr key={pa.id}>
-                          <td className="p-3">
-                            <div className="font-semibold">{pa.name}</div>
-                            <div className="mono-num text-[11px] text-[#6B645C]">
+                <>
+                  <div className="md:hidden space-y-3">
+                    {parkAdmins.map((pa) => (
+                      <div
+                        key={pa.id}
+                        className="border border-[#EAE4DA] bg-[#FAF8F4] rounded-[4px] p-3.5 space-y-2 text-xs"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-semibold truncate">{pa.name}</div>
+                            <div className="mono-num text-[11px] text-[#6B645C] truncate">
                               {pa.email}
                             </div>
-                          </td>
-                          <td className="p-3 font-medium">{pa.parkName}</td>
-                          <td className="p-3 mono-num font-semibold">{pa.mfaCode}</td>
-                          <td className="p-3 mono-num">
-                            {pa.active ? (
-                              <span className="text-[#2D5A43] font-bold">ACTIVE</span>
-                            ) : (
-                              <span className="text-[#C84B31] font-bold">DISABLED</span>
-                            )}
-                          </td>
-                          <td className="p-3 text-right">
-                            <button
-                              type="button"
-                              disabled={busyAction}
-                              onClick={() => handleToggleParkAdmin(pa.id, !pa.active)}
-                              className={`mono-num px-3 py-1 rounded-[4px] border text-xs font-semibold disabled:opacity-60 ${
-                                pa.active
-                                  ? "border-[#C84B31] text-[#C84B31]"
-                                  : "border-[#2D5A43] text-[#2D5A43]"
-                              }`}
-                            >
-                              {pa.active ? "Disable" : "Activate"}
-                            </button>
-                          </td>
+                          </div>
+                          <span
+                            className={`mono-num font-bold shrink-0 ${
+                              pa.active ? "text-[#2D5A43]" : "text-[#C84B31]"
+                            }`}
+                          >
+                            {pa.active ? "ACTIVE" : "DISABLED"}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 text-[11px] border-t border-[#EAE4DA] pt-2">
+                          <span className="truncate font-medium">{pa.parkName}</span>
+                          <span className="mono-num font-semibold shrink-0">MFA {pa.mfaCode}</span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busyAction}
+                          onClick={() => handleToggleParkAdmin(pa.id, !pa.active)}
+                          className={`min-h-[38px] w-full mono-num px-3 py-1.5 rounded-[4px] border text-xs font-semibold disabled:opacity-60 ${
+                            pa.active
+                              ? "border-[#C84B31] text-[#C84B31] bg-[#FFFFFF]"
+                              : "border-[#2D5A43] text-[#2D5A43] bg-[#FFFFFF]"
+                          }`}
+                        >
+                          {pa.active ? "Disable Access" : "Activate Access"}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="hidden md:block border border-[#EAE4DA] rounded-[4px] overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-[#1E1B18] bg-[#FAF8F4] mono-num text-[10px] uppercase text-[#6B645C]">
+                          <th className="p-3">Admin</th>
+                          <th className="p-3">Assigned Food Park</th>
+                          <th className="p-3">MFA Code</th>
+                          <th className="p-3">Status</th>
+                          <th className="p-3 text-right">Access</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-[#EAE4DA]">
+                        {parkAdmins.map((pa) => (
+                          <tr key={pa.id}>
+                            <td className="p-3">
+                              <div className="font-semibold">{pa.name}</div>
+                              <div className="mono-num text-[11px] text-[#6B645C]">
+                                {pa.email}
+                              </div>
+                            </td>
+                            <td className="p-3 font-medium">{pa.parkName}</td>
+                            <td className="p-3 mono-num font-semibold">{pa.mfaCode}</td>
+                            <td className="p-3 mono-num">
+                              {pa.active ? (
+                                <span className="text-[#2D5A43] font-bold">ACTIVE</span>
+                              ) : (
+                                <span className="text-[#C84B31] font-bold">DISABLED</span>
+                              )}
+                            </td>
+                            <td className="p-3 text-right">
+                              <button
+                                type="button"
+                                disabled={busyAction}
+                                onClick={() => handleToggleParkAdmin(pa.id, !pa.active)}
+                                className={`mono-num px-3 py-1 rounded-[4px] border text-xs font-semibold disabled:opacity-60 ${
+                                  pa.active
+                                    ? "border-[#C84B31] text-[#C84B31]"
+                                    : "border-[#2D5A43] text-[#2D5A43]"
+                                }`}
+                              >
+                                {pa.active ? "Disable" : "Activate"}
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </section>
           </div>
@@ -1441,9 +1484,9 @@ export function AdminControlClient({
                     const widthPct = Math.round((st.gmv / analytics.maxStallGmv) * 100);
                     return (
                       <div key={st.shopId} className="space-y-1">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-semibold">{st.shopName}</span>
-                          <span className="mono-num text-[#6B645C]">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-semibold truncate min-w-0">{st.shopName}</span>
+                          <span className="mono-num text-[#6B645C] shrink-0">
                             {st.orders} orders ·{" "}
                             <strong className="text-[#1E1B18]">₹{st.gmv}</strong> (fee ₹
                             {st.fees})
@@ -1513,15 +1556,15 @@ export function AdminControlClient({
                     {analytics.topDishes.map((dish, idx) => (
                       <div
                         key={dish.name}
-                        className="flex items-center justify-between rounded-[4px] border border-[#EAE4DA] bg-[#FAF8F4] px-3 py-2 text-xs"
+                        className="flex items-center justify-between gap-2 rounded-[4px] border border-[#EAE4DA] bg-[#FAF8F4] px-3 py-2 text-xs"
                       >
-                        <div className="flex items-center gap-2">
-                          <span className="mono-num font-bold text-[#C84B31]">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="mono-num font-bold text-[#C84B31] shrink-0">
                             #{idx + 1}
                           </span>
-                          <span className="font-semibold">{dish.name}</span>
+                          <span className="font-semibold truncate">{dish.name}</span>
                         </div>
-                        <span className="mono-num">
+                        <span className="mono-num shrink-0">
                           {dish.qty} sold · <strong>₹{dish.revenue}</strong>
                         </span>
                       </div>
@@ -1605,61 +1648,106 @@ export function AdminControlClient({
 
         {/* 3. GLOBAL USER DIRECTORY */}
         {tab === "users" && (
-          <section className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] overflow-x-auto">
+          <section className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px]">
             {users.length === 0 ? (
               <div className="p-6 text-xs text-[#6B645C]">
                 No registered consumer or vendor accounts found yet.
               </div>
             ) : (
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-[#1E1B18] bg-[#FAF8F4] mono-num text-[10px] uppercase text-[#6B645C]">
-                    <th className="p-3">User</th>
-                    <th className="p-3">Role</th>
-                    <th className="p-3">Loyalty Pts</th>
-                    <th className="p-3">Status</th>
-                    <th className="p-3 text-right">Governance</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#EAE4DA]">
+              <>
+                <div className="md:hidden divide-y divide-[#EAE4DA]">
                   {users.map((u) => (
-                    <tr key={u.id}>
-                      <td className="p-3">
-                        <div className="font-semibold">{u.name}</div>
-                        <div className="text-[#6B645C] mono-num text-[11px]">
-                          {u.email}
+                    <div key={u.id} className="p-4 space-y-2 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-semibold truncate">{u.name}</div>
+                          <div className="text-[#6B645C] mono-num text-[11px] truncate">
+                            {u.email}
+                          </div>
                         </div>
-                      </td>
-                      <td className="p-3 mono-num uppercase">{u.role}</td>
-                      <td className="p-3 mono-num">{u.loyaltyPoints}</td>
-                      <td className="p-3 mono-num">
-                        {u.isBanned ? (
-                          <span className="text-[#C84B31] font-bold">BANNED</span>
-                        ) : (
-                          <span className="text-[#2D5A43] font-bold">ACTIVE</span>
-                        )}
-                      </td>
-                      <td className="p-3 text-right">
-                        {u.role !== "super-admin" && (
-                          <button
-                            type="button"
-                            disabled={busyAction}
-                            onClick={() => toggleBan(u.id, !u.isBanned)}
-                            className={`mono-num inline-flex items-center gap-1 rounded-[4px] border px-3 py-1 text-xs font-semibold disabled:opacity-60 ${
-                              u.isBanned
-                                ? "border-[#2D5A43] text-[#2D5A43]"
-                                : "border-[#C84B31] text-[#C84B31]"
-                            }`}
-                          >
-                            <Ban className="h-3 w-3" />
-                            <span>{u.isBanned ? "Restore" : "Ban User"}</span>
-                          </button>
-                        )}
-                      </td>
-                    </tr>
+                        <span
+                          className={`mono-num font-bold shrink-0 ${
+                            u.isBanned ? "text-[#C84B31]" : "text-[#2D5A43]"
+                          }`}
+                        >
+                          {u.isBanned ? "BANNED" : "ACTIVE"}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 mono-num text-[11px] text-[#6B645C]">
+                        <span className="uppercase">{u.role}</span>
+                        <span>{u.loyaltyPoints} pts</span>
+                      </div>
+                      {u.role !== "super-admin" && (
+                        <button
+                          type="button"
+                          disabled={busyAction}
+                          onClick={() => toggleBan(u.id, !u.isBanned)}
+                          className={`min-h-[38px] w-full mono-num inline-flex items-center justify-center gap-1 rounded-[4px] border px-3 py-1.5 text-xs font-semibold disabled:opacity-60 ${
+                            u.isBanned
+                              ? "border-[#2D5A43] text-[#2D5A43]"
+                              : "border-[#C84B31] text-[#C84B31]"
+                          }`}
+                        >
+                          <Ban className="h-3 w-3" />
+                          <span>{u.isBanned ? "Restore Account" : "Ban User"}</span>
+                        </button>
+                      )}
+                    </div>
                   ))}
-                </tbody>
-              </table>
+                </div>
+
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-[#1E1B18] bg-[#FAF8F4] mono-num text-[10px] uppercase text-[#6B645C]">
+                        <th className="p-3">User</th>
+                        <th className="p-3">Role</th>
+                        <th className="p-3">Loyalty Pts</th>
+                        <th className="p-3">Status</th>
+                        <th className="p-3 text-right">Governance</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#EAE4DA]">
+                      {users.map((u) => (
+                        <tr key={u.id}>
+                          <td className="p-3">
+                            <div className="font-semibold">{u.name}</div>
+                            <div className="text-[#6B645C] mono-num text-[11px]">
+                              {u.email}
+                            </div>
+                          </td>
+                          <td className="p-3 mono-num uppercase">{u.role}</td>
+                          <td className="p-3 mono-num">{u.loyaltyPoints}</td>
+                          <td className="p-3 mono-num">
+                            {u.isBanned ? (
+                              <span className="text-[#C84B31] font-bold">BANNED</span>
+                            ) : (
+                              <span className="text-[#2D5A43] font-bold">ACTIVE</span>
+                            )}
+                          </td>
+                          <td className="p-3 text-right">
+                            {u.role !== "super-admin" && (
+                              <button
+                                type="button"
+                                disabled={busyAction}
+                                onClick={() => toggleBan(u.id, !u.isBanned)}
+                                className={`mono-num inline-flex items-center gap-1 rounded-[4px] border px-3 py-1 text-xs font-semibold disabled:opacity-60 ${
+                                  u.isBanned
+                                    ? "border-[#2D5A43] text-[#2D5A43]"
+                                    : "border-[#C84B31] text-[#C84B31]"
+                                }`}
+                              >
+                                <Ban className="h-3 w-3" />
+                                <span>{u.isBanned ? "Restore" : "Ban User"}</span>
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </section>
         )}
@@ -1667,38 +1755,64 @@ export function AdminControlClient({
         {/* 4. TRANSACTION LOGS */}
         {tab === "transactions" && (
           <section className="space-y-5">
-            <div className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] overflow-x-auto">
+            <div className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px]">
               {orders.length === 0 ? (
                 <div className="p-6 text-xs text-[#6B645C]">
                   No orders or transactions recorded yet.
                 </div>
               ) : (
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-[#1E1B18] bg-[#FAF8F4] mono-num text-[10px] uppercase text-[#6B645C]">
-                      <th className="p-3">Receipt / KOT</th>
-                      <th className="p-3">Stall</th>
-                      <th className="p-3">Subtotal</th>
-                      <th className="p-3">Platform Fee</th>
-                      <th className="p-3">Payment</th>
-                      <th className="p-3">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#EAE4DA] mono-num">
+                <>
+                  <div className="md:hidden divide-y divide-[#EAE4DA]">
                     {orders.map((o) => (
-                      <tr key={o.id}>
-                        <td className="p-3 font-semibold">
-                          {o.receiptCode} · {o.kotCode}
-                        </td>
-                        <td className="p-3 font-sans">{o.shopName}</td>
-                        <td className="p-3">₹{o.subtotal}</td>
-                        <td className="p-3">₹{o.platformFee}</td>
-                        <td className="p-3 uppercase">{o.paymentStatus}</td>
-                        <td className="p-3 uppercase">{o.status}</td>
-                      </tr>
+                      <div key={o.id} className="p-4 space-y-1.5 text-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="mono-num font-bold text-[#1E1B18]">
+                            {o.receiptCode} · {o.kotCode}
+                          </span>
+                          <span className="mono-num text-[11px] font-semibold uppercase text-[#2D5A43]">
+                            {o.status}
+                          </span>
+                        </div>
+                        <div className="font-medium truncate">{o.shopName}</div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 mono-num text-[11px] text-[#6B645C]">
+                          <span>
+                            Sub ₹{o.subtotal} · Fee ₹{o.platformFee}
+                          </span>
+                          <span className="uppercase">{o.paymentStatus}</span>
+                        </div>
+                      </div>
                     ))}
-                  </tbody>
-                </table>
+                  </div>
+
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-[#1E1B18] bg-[#FAF8F4] mono-num text-[10px] uppercase text-[#6B645C]">
+                          <th className="p-3">Receipt / KOT</th>
+                          <th className="p-3">Stall</th>
+                          <th className="p-3">Subtotal</th>
+                          <th className="p-3">Platform Fee</th>
+                          <th className="p-3">Payment</th>
+                          <th className="p-3">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#EAE4DA] mono-num">
+                        {orders.map((o) => (
+                          <tr key={o.id}>
+                            <td className="p-3 font-semibold">
+                              {o.receiptCode} · {o.kotCode}
+                            </td>
+                            <td className="p-3 font-sans">{o.shopName}</td>
+                            <td className="p-3">₹{o.subtotal}</td>
+                            <td className="p-3">₹{o.platformFee}</td>
+                            <td className="p-3 uppercase">{o.paymentStatus}</td>
+                            <td className="p-3 uppercase">{o.status}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
 

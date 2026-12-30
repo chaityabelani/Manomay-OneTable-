@@ -68,7 +68,7 @@ const DishCard = memo(function DishCard({
   return (
     <article
       style={{ animationDelay: `${Math.min(index, 6) * 24}ms` }}
-      className={`broadsheet-card anim-sizzle-in p-5 flex flex-col justify-between gap-4 ${
+      className={`broadsheet-card anim-sizzle-in p-4 sm:p-5 flex flex-col justify-between gap-4 ${
         isClosed ? "opacity-75" : ""
       }`}
     >
@@ -111,7 +111,7 @@ const DishCard = memo(function DishCard({
         </div>
       </div>
 
-      <div className="pt-3 ticket-tear flex items-center justify-between gap-3">
+      <div className="pt-3 ticket-tear flex flex-wrap items-center justify-between gap-2 sm:gap-3">
         <div className="flex items-center gap-2">
           <span className="mono-num text-lg font-bold text-[#1E1B18]">
             ₹{product.price}
@@ -415,7 +415,7 @@ export function MenuBroadsheetClient({
   );
 
   return (
-    <div className="space-y-8 pb-44">
+    <div className="space-y-6 sm:space-y-8 pb-[calc(11.5rem+env(safe-area-inset-bottom))]">
       {/* Quiet Observational Top Header */}
       <section className="flex flex-wrap items-end justify-between gap-4 border-b border-[#EAE4DA] pb-5">
         <div>
@@ -632,8 +632,8 @@ export function MenuBroadsheetClient({
       </section>
 
       {/* Thumb-Zone Category & Dietary Rail */}
-      <div className="fixed bottom-[64px] inset-x-0 z-30 border-t border-[#EAE4DA] bg-[#FAF8F4]/95 px-3 py-2 sm:px-6">
-        <div className="mx-auto max-w-2xl flex items-center gap-2">
+      <div className="fixed bottom-[calc(64px+env(safe-area-inset-bottom))] inset-x-0 z-30 border-t border-[#EAE4DA] bg-[#FAF8F4]/95 px-2.5 py-2 sm:px-6">
+        <div className="mx-auto max-w-2xl flex items-center gap-1.5 sm:gap-2">
           <div
             role="group"
             aria-label="Dietary filter"
@@ -642,7 +642,7 @@ export function MenuBroadsheetClient({
             <button
               type="button"
               onClick={() => handleSetVegFilter("all")}
-              className={`min-h-[40px] px-2.5 text-xs font-semibold transition-colors ${
+              className={`min-h-[40px] px-2 sm:px-2.5 text-[11px] sm:text-xs font-semibold transition-colors ${
                 vegFilter === "all"
                   ? "bg-[#1E1B18] text-[#FAF8F4]"
                   : "bg-[#FFFFFF] text-[#1E1B18]"
@@ -655,7 +655,7 @@ export function MenuBroadsheetClient({
               onClick={() =>
                 handleSetVegFilter(vegFilter === "veg" ? "all" : "veg")
               }
-              className={`min-h-[40px] px-2.5 inline-flex items-center gap-1 text-xs font-semibold border-l border-[#1E1B18] transition-colors ${
+              className={`min-h-[40px] px-2 sm:px-2.5 inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold border-l border-[#1E1B18] transition-colors ${
                 vegFilter === "veg"
                   ? "bg-[#2D5A43] text-[#FAF8F4]"
                   : "bg-[#FFFFFF] text-[#1E1B18]"
@@ -669,7 +669,7 @@ export function MenuBroadsheetClient({
               onClick={() =>
                 handleSetVegFilter(vegFilter === "non-veg" ? "all" : "non-veg")
               }
-              className={`min-h-[40px] px-2.5 inline-flex items-center gap-1 text-xs font-semibold border-l border-[#1E1B18] transition-colors ${
+              className={`min-h-[40px] px-2 sm:px-2.5 inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold border-l border-[#1E1B18] transition-colors ${
                 vegFilter === "non-veg"
                   ? "bg-[#C84B31] text-[#FFFFFF]"
                   : "bg-[#FFFFFF] text-[#1E1B18]"
@@ -724,7 +724,7 @@ export function MenuBroadsheetClient({
           onClick={() => setSearchSheetOpen(false)}
         >
           <div
-            className="w-full max-w-2xl rounded-t-[4px] border-t border-x border-[#1E1B18] bg-[#FAF8F4] p-5 pb-8 space-y-4 anim-sizzle-in"
+            className="w-full max-w-2xl max-h-[85dvh] overflow-y-auto rounded-t-[4px] border-t border-x border-[#1E1B18] bg-[#FAF8F4] p-5 pb-[calc(2rem+env(safe-area-inset-bottom))] space-y-4 anim-sizzle-in"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -784,7 +784,7 @@ export function MenuBroadsheetClient({
           onClick={() => setTabSheetOpen(false)}
         >
           <div
-            className="w-full max-w-2xl rounded-t-[4px] border-t border-x border-[#1E1B18] bg-[#FAF8F4] p-5 pb-8 space-y-4 anim-sizzle-in"
+            className="w-full max-w-2xl max-h-[85dvh] overflow-y-auto rounded-t-[4px] border-t border-x border-[#1E1B18] bg-[#FAF8F4] p-5 pb-[calc(2rem+env(safe-area-inset-bottom))] space-y-4 anim-sizzle-in"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">

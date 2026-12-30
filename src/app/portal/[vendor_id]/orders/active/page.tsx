@@ -63,14 +63,14 @@ export default function VendorActiveOrdersPage() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-nowrap sm:flex-wrap gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
           {(["all", "placed", "preparing", "ready"] as const).map((st) => (
             <button
               key={st}
               type="button"
               onClick={() => setFilter(st)}
-              className={`mono-num px-3 py-1.5 rounded-[4px] border text-[11px] font-semibold uppercase ${
+              className={`min-h-[40px] shrink-0 mono-num px-3 py-1.5 rounded-[4px] border text-[11px] font-semibold uppercase ${
                 filter === st
                   ? "border-[#1E1B18] bg-[#1E1B18] text-[#FAF8F4]"
                   : "border-[#EAE4DA] bg-[#FFFFFF] text-[#1E1B18]"
@@ -81,14 +81,14 @@ export default function VendorActiveOrdersPage() {
           ))}
         </div>
 
-        <div className="flex items-center gap-2 rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] px-3 py-1.5 min-w-[220px]">
-          <Search className="h-3.5 w-3.5 text-[#6B645C]" />
+        <div className="min-h-[42px] flex items-center gap-2 rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] px-3 py-1.5 w-full sm:w-auto sm:min-w-[220px]">
+          <Search className="h-3.5 w-3.5 text-[#6B645C] shrink-0" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter KOT, table, dish..."
-            className="w-full bg-transparent text-xs focus:outline-none"
+            className="w-full min-w-0 bg-transparent text-xs focus:outline-none"
           />
         </div>
       </div>
@@ -158,17 +158,17 @@ export default function VendorActiveOrdersPage() {
                 </ul>
               </div>
 
-              <div className="pt-3 border-t border-dashed border-[#D6CFC2] flex items-center justify-between gap-3">
+              <div className="pt-3 border-t border-dashed border-[#D6CFC2] flex flex-wrap items-center justify-between gap-3">
                 <span className="mono-num text-xs font-bold">
                   Subtotal ₹{ord.subtotal}
                 </span>
-                <div className="flex-1">
+                <div className="flex-1 min-w-[180px]">
                   {ord.status === "placed" && (
                     <button
                       type="button"
                       disabled={updatingOrderId === ord.id}
                       onClick={() => advanceOrder(ord.id, "preparing")}
-                      className="stamp-btn w-full bg-[#C84B31] text-[#FFFFFF] py-2 text-xs font-semibold disabled:opacity-50"
+                      className="min-h-[44px] stamp-btn w-full bg-[#C84B31] text-[#FFFFFF] py-2 px-3 text-xs font-semibold disabled:opacity-50"
                     >
                       {updatingOrderId === ord.id
                         ? "Updating..."
@@ -180,7 +180,7 @@ export default function VendorActiveOrdersPage() {
                       type="button"
                       disabled={updatingOrderId === ord.id}
                       onClick={() => advanceOrder(ord.id, "ready")}
-                      className="stamp-btn w-full bg-[#2D5A43] text-[#FFFFFF] py-2 text-xs font-semibold disabled:opacity-50"
+                      className="min-h-[44px] stamp-btn w-full bg-[#2D5A43] text-[#FFFFFF] py-2 px-3 text-xs font-semibold disabled:opacity-50"
                     >
                       {updatingOrderId === ord.id
                         ? "Syncing..."
@@ -192,7 +192,7 @@ export default function VendorActiveOrdersPage() {
                       type="button"
                       disabled={updatingOrderId === ord.id}
                       onClick={() => advanceOrder(ord.id, "delivered")}
-                      className="stamp-btn w-full bg-[#1E1B18] text-[#FAF8F4] py-2 text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                      className="min-h-[44px] stamp-btn w-full bg-[#1E1B18] text-[#FAF8F4] py-2 px-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
                     >
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       <span>

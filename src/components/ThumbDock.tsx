@@ -45,13 +45,13 @@ export function ThumbDock({ onSearchClick }: ThumbDockProps) {
   return (
     <nav
       aria-label="Primary one-handed navigation"
-      className="fixed bottom-0 inset-x-0 z-40 border-t border-[#1C1917] bg-[#FAF8F4]/95 px-3 py-2 sm:px-6"
+      className="fixed bottom-0 inset-x-0 z-40 border-t border-[#1C1917] bg-[#FAF8F4]/95 px-2.5 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] sm:px-6"
     >
-      <div className="mx-auto max-w-2xl flex items-center justify-between gap-2">
+      <div className="mx-auto max-w-2xl flex items-center justify-between gap-1.5 sm:gap-2">
         {/* Browse */}
         <Link
           href={`/menu?table=${encodeURIComponent(cleanTable)}`}
-          className={`min-h-[48px] flex-1 rounded-[4px] border px-3 flex items-center justify-center gap-2 text-xs font-semibold transition-colors ${
+          className={`min-h-[48px] flex-1 rounded-[4px] border px-2 sm:px-3 flex items-center justify-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-colors ${
             isMenu
               ? "border-[#1C1917] bg-[#1C1917] text-[#FAF8F4]"
               : "border-[#EAE4DA] bg-[#FFFFFF] text-[#1E1B18] hover:border-[#1C1917]"
@@ -66,7 +66,7 @@ export function ThumbDock({ onSearchClick }: ThumbDockProps) {
           href={`/confirmation?table=${encodeURIComponent(
             tableNumber || "TBL-08"
           )}${parkId ? `&park=${encodeURIComponent(parkId)}` : ""}`}
-          className={`min-h-[48px] flex-1 rounded-[4px] border px-3 flex items-center justify-center gap-2 text-xs font-semibold transition-colors ${
+          className={`min-h-[48px] flex-1 rounded-[4px] border px-2 sm:px-3 flex items-center justify-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-colors ${
             isLive
               ? "border-[#2D5A43] bg-[#2D5A43] text-[#FAF8F4]"
               : "border-[#EAE4DA] bg-[#FFFFFF] text-[#1E1B18] hover:border-[#1C1917]"
@@ -87,7 +87,7 @@ export function ThumbDock({ onSearchClick }: ThumbDockProps) {
           <button
             type="button"
             onClick={onSearchClick}
-            className="min-h-[48px] min-w-[48px] rounded-[4px] border border-[#EAE4DA] bg-[#FFFFFF] px-3 flex items-center justify-center gap-1.5 text-xs font-semibold text-[#1E1B18] hover:border-[#1C1917]"
+            className="min-h-[48px] min-w-[44px] sm:min-w-[48px] rounded-[4px] border border-[#EAE4DA] bg-[#FFFFFF] px-2.5 sm:px-3 flex items-center justify-center gap-1.5 text-xs font-semibold text-[#1E1B18] hover:border-[#1C1917] shrink-0"
             aria-label="Open dish search"
           >
             <Flame className="h-4 w-4 text-[#C84B31]" />
@@ -99,7 +99,7 @@ export function ThumbDock({ onSearchClick }: ThumbDockProps) {
         <Link
           key={plopKey}
           href={totalItems > 0 && isCart ? "/checkout" : "/cart"}
-          className={`min-h-[48px] flex-[1.3] stamp-btn px-3.5 flex items-center justify-center gap-2 text-xs font-semibold ${
+          className={`min-h-[48px] flex-[1.2] sm:flex-[1.3] stamp-btn px-2.5 sm:px-3.5 flex items-center justify-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-semibold whitespace-nowrap ${
             plopKey > 0 ? "anim-tray-plop" : ""
           } ${
             totalItems > 0
@@ -109,9 +109,14 @@ export function ThumbDock({ onSearchClick }: ThumbDockProps) {
         >
           <ShoppingBag className="h-4 w-4 shrink-0" />
           <span className="mono-num">
-            {mounted && totalItems > 0
-              ? `Tray (${totalItems}) · ₹${subtotal}`
-              : "Tray (0)"}
+            {mounted && totalItems > 0 ? (
+              <>
+                Tray ({totalItems})
+                <span className="hidden min-[380px]:inline"> · ₹{subtotal}</span>
+              </>
+            ) : (
+              "Tray (0)"
+            )}
           </span>
         </Link>
       </div>

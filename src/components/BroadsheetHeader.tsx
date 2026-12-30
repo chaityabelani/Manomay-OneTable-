@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Lock, LogOut, ShieldCheck, ShoppingBag } from "lucide-react";
+import { Lock, LogOut, Menu, ShieldCheck, ShoppingBag, X } from "lucide-react";
 import { syncLiveLedgerUser } from "@/lib/live-sync";
 import { useCartStore } from "@/store/useCartStore";
 import type { UserRole } from "@/types/manomay";
@@ -29,6 +29,7 @@ export function BroadsheetHeader() {
   const subtotal = useCartStore((s) => s.getSubtotal());
 
   const [mounted, setMounted] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [role, setRole] = useState<UserRole | null>(null);
   const [userName, setUserName] = useState<string | null>(null);
   const [shopId, setShopId] = useState<string | null>(null);
@@ -47,6 +48,10 @@ export function BroadsheetHeader() {
             pathname.startsWith("/confirmation")
           ? "customer"
           : "";
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
 
   useEffect(() => {
     setMounted(true);
@@ -173,9 +178,9 @@ export function BroadsheetHeader() {
 
   return (
     <header className="border-b border-[#EAE4DA] bg-[#FAF8F4]">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6">
-        <div className="flex items-center justify-between py-3 gap-3">
-          <div className="flex items-center gap-3">
+      <div className="mx-auto max-w-7xl px-3.5 sm:px-6">
+        <div className="flex items-center justify-between py-2.5 sm:py-3 gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={(e) => {
@@ -185,7 +190,7 @@ export function BroadsheetHeader() {
               aria-label="Manomay — scroll to top"
               className="group flex items-baseline gap-2.5 text-left bg-transparent border-0 p-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1E1B18] rounded-[4px]"
             >
-              <span className="font-serif text-2xl font-bold tracking-tight text-[#1E1B18]">
+              <span className="font-serif text-xl sm:text-2xl font-bold tracking-tight text-[#1E1B18]">
                 Manomay
               </span>
               <span className="mono-num hidden lg:inline text-[11px] uppercase tracking-widest text-[#6B645C]">
@@ -195,13 +200,13 @@ export function BroadsheetHeader() {
 
             {mounted && isAuthenticated && role === "customer" && (
               <span
-                className={`mono-num inline-flex items-center gap-1 rounded-[4px] border px-2 py-0.5 text-xs font-medium ${
+                className={`mono-num shrink-0 inline-flex items-center gap-1 rounded-[4px] border px-1.5 sm:px-2 py-0.5 text-[11px] sm:text-xs font-medium ${
                   sessionVerified
                     ? "border-[#2D5A43] bg-[#FFFFFF] text-[#2D5A43]"
                     : "border-[#1E1B18] bg-[#FFFFFF] text-[#1E1B18]"
                 }`}
               >
-                {sessionVerified && <ShieldCheck className="h-3.5 w-3.5" />}
+                {sessionVerified && <ShieldCheck className="h-3 w-3 sm:h-3.5 sm:w-3.5" />}
                 {tableNumber}
               </span>
             )}
@@ -257,34 +262,99 @@ export function BroadsheetHeader() {
                 </button>
               </nav>
 
-              <div className="flex md:hidden items-center gap-2">
+              <div className="flex md:hidden items-center gap-1.5 shrink-0">
                 {role === "customer" && (
                   <Link
-                    href="/dashboard"
-                    className="mono-num text-[11px] font-medium text-[#1E1B18] border border-[#EAE4DA] bg-[#FFFFFF] px-2.5 py-1 rounded-[4px]"
+                    href="/cart"
+                    aria-label="Open tray cart"
+                    className="min-h-[38px] inline-flex items-center gap-1.5 rounded-[4px] border border-[#1E1B18] bg-[#C84B31] text-[#FFFFFF] px-2.5 py-1 text-[11px] font-semibold"
                   >
-                    Account
+                    <ShoppingBag className="h-3.5 w-3.5" />
+                    <span className="mono-num">{mounted ? totalItems : 0}</span>
                   </Link>
                 )}
-                {role === "super-admin" && (
+                {role === "vendor" && shopId && (
+                  <Link
+                    href={`/portal/${encodeURIComponent(shopId)}/dashboard`}
+                    className="min-h-[38px] inline-flex items-center mono-num text-[11px] font-medium text-[#1E1B18] border border-[#EAE4DA] bg-[#FFFFFF] px-2.5 py-1 rounded-[4px]"
+                  >
+                    Portal
+                  </Link>
+                )}
+                {role === "super-admin" && !pathname.startsWith("/admin") && (
                   <Link
                     href="/admin"
-                    className="mono-num text-[11px] font-medium text-[#1E1B18] border border-[#EAE4DA] bg-[#FFFFFF] px-2.5 py-1 rounded-[4px]"
+                    className="min-h-[38px] inline-flex items-center mono-num text-[11px] font-medium text-[#1E1B18] border border-[#EAE4DA] bg-[#FFFFFF] px-2.5 py-1 rounded-[4px]"
                   >
                     Admin
                   </Link>
                 )}
-                <button
-                  type="button"
-                  onClick={handleSignOut}
-                  className="mono-num text-[11px] font-medium text-[#C84B31] border border-[#EAE4DA] bg-[#FFFFFF] px-2.5 py-1 rounded-[4px]"
-                >
-                  Sign Out
-                </button>
+                {navLinks.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setMobileMenuOpen((v) => !v)}
+                    aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+                    aria-expanded={mobileMenuOpen}
+                    className="min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] text-[#1E1B18]"
+                  >
+                    {mobileMenuOpen ? (
+                      <X className="h-4 w-4" />
+                    ) : (
+                      <Menu className="h-4 w-4" />
+                    )}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="min-h-[38px] inline-flex items-center mono-num text-[11px] font-medium text-[#C84B31] border border-[#EAE4DA] bg-[#FFFFFF] px-2.5 py-1 rounded-[4px]"
+                  >
+                    Sign Out
+                  </button>
+                )}
               </div>
             </>
           )}
         </div>
+
+        {mounted && isAuthenticated && mobileMenuOpen && (
+          <nav
+            aria-label="Mobile navigation"
+            className="md:hidden border-t border-[#EAE4DA] py-3 space-y-2 anim-sizzle-in"
+          >
+            <div className="grid grid-cols-2 gap-2">
+              {navLinks.map((link) => {
+                const active = pathname.includes(link.match);
+                return (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    className={`min-h-[42px] rounded-[4px] px-3 py-2 text-xs font-semibold border flex items-center justify-between transition-colors ${
+                      active
+                        ? "border-[#1E1B18] bg-[#1E1B18] text-[#FAF8F4]"
+                        : "border-[#EAE4DA] bg-[#FFFFFF] text-[#1E1B18]"
+                    }`}
+                  >
+                    <span>{link.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#EAE4DA]">
+              <span className="mono-num text-[11px] text-[#6B645C] truncate">
+                {userName} ({role})
+              </span>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="min-h-[38px] mono-num inline-flex items-center gap-1.5 rounded-[4px] border border-[#C84B31] bg-[#FFFFFF] px-3 py-1 text-[11px] font-semibold text-[#C84B31]"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Sign Out</span>
+              </button>
+            </div>
+          </nav>
+        )}
       </div>
     </header>
   );

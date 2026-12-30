@@ -59,18 +59,18 @@ function ConfirmationContent() {
   return (
     <main className="mx-auto max-w-4xl px-4 sm:px-6 py-6 sm:py-8 space-y-6">
       {/* Unified Parent Receipt Header */}
-      <section className="border border-[#1C1917] bg-[#FCFBF7] rounded-[4px] p-6">
+      <section className="border border-[#1C1917] bg-[#FCFBF7] rounded-[4px] p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#1C1917] pb-4">
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#2D5A43] anim-simmer-pulse" />
-              <span className="mono-num text-xs font-semibold uppercase tracking-widest text-[#2D5A43]">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#2D5A43] anim-simmer-pulse shrink-0" />
+              <span className="mono-num text-[11px] sm:text-xs font-semibold uppercase tracking-widest text-[#2D5A43]">
                 {connectionMode === "live"
                   ? "LIVE STREAM CONNECTED · REAL-TIME KOTS"
                   : "AUTO-SYNC ACTIVE · REAL-TIME KOTS"}
               </span>
             </div>
-            <h1 className="mt-2 font-serif text-3xl font-bold text-[#1C1917]">
+            <h1 className="mt-2 font-serif text-2xl sm:text-3xl font-bold text-[#1C1917]">
               {group
                 ? `Receipt ${group.receiptCode}`
                 : `Live Table Tickets · ${queryTable || storeTable}`}
@@ -81,18 +81,18 @@ function ConfirmationContent() {
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="w-full sm:w-auto flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={refresh}
-              className="min-h-[40px] mono-num inline-flex items-center gap-1.5 rounded-[4px] border border-[#1C1917] bg-[#F6F3EC] px-3 py-1.5 text-xs font-medium"
+              className="flex-1 sm:flex-none min-h-[44px] mono-num inline-flex items-center justify-center gap-1.5 rounded-[4px] border border-[#1C1917] bg-[#F6F3EC] px-3 py-1.5 text-xs font-medium"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
               <span>SYNC NOW</span>
             </button>
             <Link
               href="/menu"
-              className="min-h-[40px] stamp-btn inline-flex items-center gap-1.5 bg-[#C84B31] text-[#FCFBF7] px-3.5 py-1.5 text-xs font-semibold"
+              className="flex-1 sm:flex-none min-h-[44px] stamp-btn inline-flex items-center justify-center gap-1.5 bg-[#C84B31] text-[#FCFBF7] px-3.5 py-1.5 text-xs font-semibold"
             >
               <span>ADD DISHES</span>
             </Link>
@@ -154,7 +154,7 @@ function ConfirmationContent() {
               return (
                 <div
                   key={ord.id}
-                  className="border border-[#1C1917] bg-[#FCFBF7] rounded-[4px] p-5 flex flex-col justify-between"
+                  className="border border-[#1C1917] bg-[#FCFBF7] rounded-[4px] p-4 sm:p-5 flex flex-col justify-between"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 border-b border-[#D6CFC2] pb-3">
@@ -271,7 +271,7 @@ function ConfirmationContent() {
 
 export default function ConfirmationPage() {
   return (
-    <div className="min-h-screen bg-[#FAF8F4] text-[#1E1B18] pb-24">
+    <div className="min-h-screen bg-[#FAF8F4] text-[#1E1B18] pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:pb-24">
       <BroadsheetHeader />
       <Suspense
         fallback={

@@ -19,15 +19,15 @@ export default async function BroadsheetHomePage() {
   ]);
 
   return (
-    <div className="min-h-screen bg-[#FAF8F4] text-[#1E1B18] pb-24">
+    <div className="min-h-screen bg-[#FAF8F4] text-[#1E1B18] pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:pb-24">
       <BroadsheetHeader />
 
-      <main className="mx-auto max-w-7xl px-4 sm:px-6 py-8 sm:py-12">
+      <main className="mx-auto max-w-7xl px-4 sm:px-6 py-5 sm:py-12">
         {/* Asymmetric 12-Col Broadsheet Landing */}
         <section className="grid grid-cols-1 lg:grid-cols-12 border border-[#1C1917] bg-[#FCFBF7] rounded-[4px]">
-          <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-between">
+          <div className="lg:col-span-7 p-5 sm:p-10 flex flex-col justify-between">
             <div>
-              <div className="flex flex-wrap items-center gap-2 mb-5">
+              <div className="flex flex-wrap items-center gap-2 mb-4 sm:mb-5">
                 <span className="mono-num text-[11px] font-semibold uppercase tracking-widest border border-[#1C1917] px-2 py-0.5 rounded-[4px] bg-[#F6F3EC]">
                   EDITION 01 · BAZAAR BROADSHEET
                 </span>
@@ -36,7 +36,7 @@ export default async function BroadsheetHomePage() {
                 </span>
               </div>
 
-              <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.06] text-[#1C1917]">
+              <h1 className="font-serif text-3xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.06] text-[#1C1917]">
                 One Table, Every Kitchen.
               </h1>
 

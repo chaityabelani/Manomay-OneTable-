@@ -127,24 +127,24 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
   const ActiveIcon = activeConfig.icon;
 
   return (
-    <main className="mx-auto max-w-5xl px-4 sm:px-6 py-8 sm:py-12">
+    <main className="mx-auto max-w-5xl px-4 sm:px-6 py-4 sm:py-12">
       <div className="grid grid-cols-1 lg:grid-cols-12 border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] overflow-hidden">
         {/* Left 6 Columns */}
-        <div className="lg:col-span-6 p-7 sm:p-10 bg-[#FAF8F4] border-b lg:border-b-0 lg:border-r border-[#1E1B18] flex flex-col justify-between">
+        <div className="lg:col-span-6 p-5 sm:p-10 bg-[#FAF8F4] border-b lg:border-b-0 lg:border-r border-[#1E1B18] flex flex-col justify-between">
           <div>
             <div className="mono-num inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest border border-[#1E1B18] bg-[#FFFFFF] px-2.5 py-1 rounded-[4px]">
               <Lock className="h-3.5 w-3.5 text-[#C84B31]" />
               <span>LOGIN-ONLY ACCESS</span>
             </div>
 
-            <h1 className="mt-5 font-serif text-4xl sm:text-5xl font-bold tracking-tight leading-[1.08] text-[#1E1B18]">
+            <h1 className="mt-4 sm:mt-5 font-serif text-3xl sm:text-5xl font-bold tracking-tight leading-[1.08] text-[#1E1B18]">
               Manomay
             </h1>
-            <p className="mt-2 font-serif text-xl text-[#44403C]">
+            <p className="mt-1.5 sm:mt-2 font-serif text-lg sm:text-xl text-[#44403C]">
               One Table, Every Kitchen.
             </p>
 
-            <p className="mt-4 text-sm text-[#6B645C] leading-relaxed">
+            <p className="mt-3 sm:mt-4 text-sm text-[#6B645C] leading-relaxed">
               Sign in with your Vendor or Admin credentials to manage kitchen
               dispatch queues, stall menus, or food-park governance.
             </p>
@@ -183,7 +183,7 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
             )}
           </div>
 
-          <div className="mt-8 pt-5 border-t border-[#EAE4DA] text-xs text-[#6B645C] mono-num flex items-center justify-between gap-2">
+          <div className="mt-6 sm:mt-8 pt-4 sm:pt-5 border-t border-[#EAE4DA] text-[11px] sm:text-xs text-[#6B645C] mono-num flex flex-wrap items-center justify-between gap-2">
             <span>PROTECTED BY EDGE JWT · RBAC ISOLATION</span>
             {supabaseAuthActive && (
               <span className="text-[#2D5A43] font-semibold">
@@ -194,7 +194,7 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
         </div>
 
         {/* Right 6 Columns: Clean Credential Form */}
-        <div className="lg:col-span-6 p-7 sm:p-10 space-y-6">
+        <div className="lg:col-span-6 p-5 sm:p-10 space-y-5 sm:space-y-6">
           <div>
             <span className="mono-num text-[11px] font-semibold uppercase tracking-widest text-[#6B645C]">
               SELECT PORTAL ROLE

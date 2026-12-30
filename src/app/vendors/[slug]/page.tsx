@@ -85,7 +85,7 @@ export default async function VendorProfilePage({
     <div className="min-h-screen bg-[#FAF8F4] text-[#1E1B18]">
       <BroadsheetHeader />
 
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-6 sm:py-10 space-y-8 pb-32">
+      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-5 sm:py-10 space-y-6 sm:space-y-8 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:pb-32">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
             href="/vendors"
@@ -104,17 +104,17 @@ export default async function VendorProfilePage({
 
         {/* 1. Hero Area (Banner / Stall Logo / Key Badges) */}
         <section className="border border-[#1E1B18] bg-[#FFFFFF] rounded-[4px] overflow-hidden">
-          <div className="relative h-36 sm:h-48 bg-gradient-to-r from-[#1E1B18] via-[#2C2824] to-[#C84B31]">
+          <div className="relative min-h-[168px] sm:min-h-[192px] flex flex-col justify-end bg-gradient-to-r from-[#1E1B18] via-[#2C2824] to-[#C84B31]">
             {shop.bannerUrl && (
               <img
                 src={shop.bannerUrl}
                 alt={`${shop.name} kitchen banner`}
-                className="h-full w-full object-cover opacity-80"
+                className="absolute inset-0 h-full w-full object-cover opacity-80"
               />
             )}
-            <div className="absolute inset-0 bg-gradient-to-t from-[#1E1B18]/80 via-transparent to-transparent" />
-            <div className="absolute bottom-4 left-5 right-5 flex flex-wrap items-end justify-between gap-3">
-              <div className="flex items-center gap-3.5">
+            <div className="absolute inset-0 bg-gradient-to-t from-[#1E1B18]/85 via-[#1E1B18]/30 to-transparent" />
+            <div className="relative z-10 p-4 sm:p-6 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
                 <div className="h-14 w-14 sm:h-16 sm:w-16 rounded-[4px] border-2 border-[#FAF8F4] bg-[#FCFBF7] flex items-center justify-center shrink-0 overflow-hidden">
                   {shop.logoUrl ? (
                     <img
@@ -126,17 +126,17 @@ export default async function VendorProfilePage({
                     <Store className="h-7 w-7 text-[#C84B31]" />
                   )}
                 </div>
-                <div className="text-[#FAF8F4]">
-                  <div className="mono-num text-[11px] uppercase tracking-widest text-[#FAF8F4]/85">
+                <div className="text-[#FAF8F4] min-w-0">
+                  <div className="mono-num text-[11px] uppercase tracking-widest text-[#FAF8F4]/85 truncate">
                     {shop.stallNumber} · {shop.cuisine}
                   </div>
-                  <h1 className="font-serif text-2xl sm:text-4xl font-bold leading-tight">
+                  <h1 className="font-serif text-2xl sm:text-4xl font-bold leading-tight break-words">
                     {shop.name}
                   </h1>
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <span className="mono-num inline-flex items-center gap-1 rounded-[4px] bg-[#FAF8F4] text-[#1E1B18] px-2.5 py-1 text-xs font-semibold">
                   <Star className="h-3.5 w-3.5 text-[#C98A1C] fill-[#C98A1C]" />
                   {avgReviewRating}
@@ -155,7 +155,7 @@ export default async function VendorProfilePage({
           </div>
 
           {/* 2. About / Bio Strip */}
-          <div className="p-6 space-y-4">
+          <div className="p-4 sm:p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAE4DA] pb-3">
               <div className="flex items-center gap-3">
                 <DietMark

@@ -101,7 +101,7 @@ export function TableNumberInput({
           <button
             type="button"
             onClick={() => applyTable(table, false)}
-            className="min-h-[48px] rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] px-4 py-2.5 text-sm font-semibold text-[#1E1B18] hover:bg-[#F6F3EC] transition-colors"
+            className="min-h-[48px] w-full sm:w-auto rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] px-4 py-2.5 text-sm font-semibold text-[#1E1B18] hover:bg-[#F6F3EC] transition-colors"
           >
             Change Table
           </button>
@@ -109,7 +109,7 @@ export function TableNumberInput({
 
         <button
           type="submit"
-          className="min-h-[48px] stamp-btn inline-flex items-center justify-center gap-2 bg-[#C84B31] text-[#FFFFFF] px-5 py-2.5 text-sm font-medium tracking-wide"
+          className="min-h-[48px] w-full sm:w-auto stamp-btn inline-flex items-center justify-center gap-2 bg-[#C84B31] text-[#FFFFFF] px-5 py-2.5 text-sm font-medium tracking-wide"
         >
           <span>{compact ? "Bind Table" : "Open Table Menu"}</span>
           <ArrowRight className="h-4 w-4" />
@@ -128,7 +128,7 @@ export function TableNumberInput({
                 key={num}
                 type="button"
                 onClick={() => applyTable(num, false)}
-                className={`mono-num px-2.5 py-1 rounded-[4px] border transition-colors ${
+                className={`min-h-[40px] mono-num px-3 py-1.5 rounded-[4px] border transition-colors ${
                   isSelected
                     ? "border-[#1C1917] bg-[#1C1917] text-[#FCFBF7]"
                     : "border-[#D6CFC2] bg-[#FCFBF7] text-[#1C1917] hover:border-[#1C1917]"

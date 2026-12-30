@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Fraunces, IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import { OrderNotificationProvider } from "@/components/OrderNotificationProvider";
 import { SplashPreloader } from "@/components/SplashPreloader";
@@ -25,6 +25,13 @@ const ibmPlexMono = IBM_Plex_Mono({
   display: "swap",
 });
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#FAF8F4",
+};
+
 export const metadata: Metadata = {
   title: "Manomay — One Table, Every Kitchen.",
   description:
@@ -41,7 +48,7 @@ export default function RootLayout({
       lang="en"
       className={`${fraunces.variable} ${ibmPlexSans.variable} ${ibmPlexMono.variable}`}
     >
-      <body className="min-h-screen bg-[#FAF8F4] text-[#1E1B18] font-sans">
+      <body className="min-h-screen overflow-x-hidden bg-[#FAF8F4] text-[#1E1B18] font-sans">
         <SplashPreloader />
         <OrderNotificationProvider>{children}</OrderNotificationProvider>
       </body>
