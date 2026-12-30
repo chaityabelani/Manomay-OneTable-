@@ -109,13 +109,20 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
 
       const fallbackDest =
         data.redirectTo || ROLE_CONFIG[selectedRole].defaultDest;
+      const vendorMatchesOwnPortal =
+        selectedRole === "vendor" &&
+        typeof data.shopId === "string" &&
+        Boolean(nextPath) &&
+        (nextPath!.startsWith(`/portal/${data.shopId}/`) ||
+          nextPath!.startsWith(`/portal/${encodeURIComponent(data.shopId)}/`) ||
+          nextPath === "/vendor/scan");
       const canHonorNext =
         Boolean(nextPath) &&
         nextPath!.startsWith("/") &&
         !nextPath!.startsWith("//") &&
         (!required || required === selectedRole) &&
-        selectedRole !== "vendor" &&
-        (selectedRole !== "super-admin" || nextPath!.startsWith("/admin"));
+        ((selectedRole === "vendor" && vendorMatchesOwnPortal) ||
+          (selectedRole === "super-admin" && nextPath!.startsWith("/admin")));
       const dest = canHonorNext ? nextPath! : fallbackDest;
       window.location.assign(dest);
     } finally {
@@ -168,10 +175,20 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
 
             {!denied && authError === "unauthorized" && (
               <div className="mt-5 rounded-[4px] border border-[#C84B31] bg-[#FFFFFF] p-3.5 text-xs text-[#C84B31]">
-                Unauthorized access blocked. Verify your{" "}
-                <strong className="mono-num">Global Owner</strong> or{" "}
-                <strong className="mono-num">Food Park Admin</strong> credentials to open{" "}
-                <strong className="mono-num">{nextPath || "/admin"}</strong>.
+                {selectedRole === "vendor" ? (
+                  <>
+                    Unauthorized or cross-stall access blocked. Sign in with the{" "}
+                    <strong className="mono-num">Vendor account</strong> owning{" "}
+                    <strong className="mono-num">{nextPath || "this stall"}</strong>.
+                  </>
+                ) : (
+                  <>
+                    Unauthorized access blocked. Verify your{" "}
+                    <strong className="mono-num">Global Owner</strong> or{" "}
+                    <strong className="mono-num">Food Park Admin</strong> credentials to open{" "}
+                    <strong className="mono-num">{nextPath || "/admin"}</strong>.
+                  </>
+                )}
               </div>
             )}
 

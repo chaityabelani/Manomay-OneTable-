@@ -9,16 +9,27 @@ export async function POST(req: NextRequest) {
   const signature = req.headers.get("x-razorpay-signature");
   const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
 
-  if (secret && signature) {
-    const expected = crypto
-      .createHmac("sha256", secret)
-      .update(rawBody)
-      .digest("hex");
-    const a = Buffer.from(signature);
-    const b = Buffer.from(expected);
-    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-      return NextResponse.json({ error: "Invalid Razorpay signature" }, { status: 401 });
-    }
+  if (!secret) {
+    return NextResponse.json(
+      { error: "Razorpay webhook secret not configured" },
+      { status: 503 }
+    );
+  }
+  if (!signature) {
+    return NextResponse.json(
+      { error: "Missing Razorpay signature" },
+      { status: 401 }
+    );
+  }
+
+  const expected = crypto
+    .createHmac("sha256", secret)
+    .update(rawBody)
+    .digest("hex");
+  const a = Buffer.from(signature);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return NextResponse.json({ error: "Invalid Razorpay signature" }, { status: 401 });
   }
 
   try {

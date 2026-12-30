@@ -86,7 +86,27 @@ export async function PUT(req: NextRequest) {
       );
     }
 
-    const created = await publishVerifiedProducts(parsed.data.shopId, parsed.data.dishes);
+    if (auth.session.role === "vendor") {
+      if (!auth.session.shopId) {
+        return NextResponse.json(
+          { error: "Vendor stall profile not configured" },
+          { status: 400 }
+        );
+      }
+      if (parsed.data.shopId !== auth.session.shopId) {
+        return NextResponse.json(
+          { error: "Forbidden: cannot publish menu items to another vendor's stall." },
+          { status: 403 }
+        );
+      }
+    }
+
+    const targetShopId =
+      auth.session.role === "vendor"
+        ? auth.session.shopId!
+        : parsed.data.shopId;
+
+    const created = await publishVerifiedProducts(targetShopId, parsed.data.dishes);
     return NextResponse.json({ publishedCount: created.length, products: created });
   } catch (err) {
     console.error("[PUT /api/scan-menu]", err);

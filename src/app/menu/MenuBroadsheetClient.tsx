@@ -486,16 +486,8 @@ export function MenuBroadsheetClient({
         </div>
 
         {shops.length === 0 ? (
-          <div className="broadsheet-card p-5 text-xs text-[#6B645C] flex flex-wrap items-center justify-between gap-3">
-            <span>
-              No vendor counters have opened yet. Vendors can register a new stall to publish their kitchen.
-            </span>
-            <Link
-              href="/signup/vendor"
-              className="mono-num font-semibold text-[#C84B31] hover:underline"
-            >
-              Open a Vendor Stall →
-            </Link>
+          <div className="broadsheet-card p-5 text-xs text-[#6B645C]">
+            No vendor counters have opened yet at {park.name}. Please check back shortly.
           </div>
         ) : (
           <div className="flex md:grid md:grid-cols-3 lg:grid-cols-5 gap-3 overflow-x-auto no-scrollbar pb-1">

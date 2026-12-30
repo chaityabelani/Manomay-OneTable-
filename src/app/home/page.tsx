@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { QrCode, ScanLine, Tv, Utensils } from "lucide-react";
+import { QrCode, ShoppingBag, Tv, UtensilsCrossed } from "lucide-react";
 import { BroadsheetHeader } from "@/components/BroadsheetHeader";
 import { LiveTicketWidget } from "@/components/LiveTicketWidget";
 import { TableNumberInput } from "@/components/TableNumberInput";
@@ -67,33 +67,33 @@ export default async function BroadsheetHomePage() {
 
             <div className="mt-8 pt-6 border-t border-[#D6CFC2] grid grid-cols-1 sm:grid-cols-3 gap-3">
               <Link
-                href="/vendor"
+                href="/menu?table=08"
                 className="broadsheet-card p-3 flex items-center justify-between group"
               >
                 <div>
                   <div className="mono-num text-[10px] uppercase tracking-wider text-[#6B645C]">
-                    STALL OPS
+                    EXPLORE MENU
                   </div>
                   <div className="text-sm font-semibold text-[#1C1917]">
-                    Vendor KDS
+                    Today’s Kitchens
                   </div>
                 </div>
-                <Utensils className="h-4 w-4 text-[#C84B31]" />
+                <UtensilsCrossed className="h-4 w-4 text-[#C84B31]" />
               </Link>
 
               <Link
-                href="/vendor/scan"
+                href="/dashboard"
                 className="broadsheet-card p-3 flex items-center justify-between group"
               >
                 <div>
                   <div className="mono-num text-[10px] uppercase tracking-wider text-[#6B645C]">
-                    GEMINI 2.5 FLASH
+                    MY ACCOUNT
                   </div>
                   <div className="text-sm font-semibold text-[#1C1917]">
-                    AI Menu Scan
+                    Orders &amp; Loyalty
                   </div>
                 </div>
-                <ScanLine className="h-4 w-4 text-[#2D5A43]" />
+                <ShoppingBag className="h-4 w-4 text-[#2D5A43]" />
               </Link>
 
               {park.tvBoardEnabled !== false && (

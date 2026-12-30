@@ -159,7 +159,9 @@ export default function CheckoutPage() {
               No plates queued for checkout.
             </p>
             <Link
-              href="/menu"
+              href={`/menu?park=${encodeURIComponent(parkId)}&table=${encodeURIComponent(
+                (tableNumber || "TBL-08").replace("TBL-", "")
+              )}`}
               className="min-h-[48px] stamp-btn mt-4 inline-flex items-center bg-[#C84B31] text-[#FFFFFF] px-5 text-xs font-semibold"
             >
               Browse Kitchens

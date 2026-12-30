@@ -225,8 +225,11 @@ export default function VendorMenuScanPage() {
                   <CheckCircle2 className="h-4 w-4" />
                   {publishedMsg}
                 </span>
-                <Link href={`/shop/${shopId}`} className="underline mono-num">
-                  VIEW LIVE STALL →
+                <Link
+                  href={`/portal/${encodeURIComponent(shopId)}/settings`}
+                  className="underline mono-num"
+                >
+                  MANAGE STALL MENU →
                 </Link>
               </div>
             )}

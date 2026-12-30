@@ -16,10 +16,6 @@ import type { NotificationDTO, OrderDTO, UserRole } from "@/types/manomay";
 
 const TOAST_AUTO_HIDE_MS = 5000;
 const NOTIFIED_STORAGE_KEY = "manomay-notified-keys-v1";
-const roleSessionCache = new Map<
-  string,
-  { role: UserRole | null; shopId: string | null; userId: string | null; ts: number }
->();
 
 interface NotificationContextValue {
   notifications: NotificationDTO[];
@@ -69,6 +65,8 @@ function buildPlacedNotification(order: OrderDTO): NotificationDTO {
     id: `placed-${order.id}`,
     parkId: order.parkId,
     tableNumber: order.tableNumber,
+    shopId: order.shopId,
+    userId: order.userId,
     orderId: order.id,
     kotCode: order.kotCode,
     shopName: order.shopName,
@@ -194,14 +192,6 @@ export function OrderNotificationProvider({
           ? "admin"
           : "customer";
 
-    const cached = roleSessionCache.get(scope);
-    if (cached && Date.now() - cached.ts < 5_000) {
-      setRole(cached.role);
-      setShopId(cached.shopId);
-      setUserId(cached.userId);
-      return;
-    }
-
     fetch(`/api/auth/role?scope=${scope}`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -209,12 +199,6 @@ export function OrderNotificationProvider({
           const nextRole: UserRole | null = data?.session?.role ?? null;
           const nextShopId: string | null = data?.session?.shopId ?? null;
           const nextUserId: string | null = data?.session?.userId ?? null;
-          roleSessionCache.set(scope, {
-            role: nextRole,
-            shopId: nextShopId,
-            userId: nextUserId,
-            ts: Date.now(),
-          });
           setRole(nextRole);
           setShopId(nextShopId);
           setUserId(nextUserId);
@@ -277,7 +261,11 @@ export function OrderNotificationProvider({
         if (parsed.type !== "order_updated" || !parsed.payload) return;
         const notif = parsed.payload as NotificationDTO;
 
-        if (isVendorView && notif.status === "placed") {
+        if (
+          isVendorView &&
+          notif.status === "placed" &&
+          (!notif.shopId || notif.shopId === activeVendorShopId)
+        ) {
           enqueueToast(notif, "vendor");
         } else if (
           isConsumerView &&

@@ -40,6 +40,7 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
   const [submitting, setSubmitting] = useState(false);
   const [supabaseAuthActive, setSupabaseAuthActive] = useState(false);
   const [nextPath, setNextPath] = useState<string | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [scannedTable, setScannedTable] = useState<string | null>(null);
   const [scannedParkId, setScannedParkId] = useState<string | null>(null);
   const [scannedParkName, setScannedParkName] = useState<string | null>(null);
@@ -50,6 +51,24 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
     const nextParam = params.get("next");
     const directTable = params.get("table");
     const directPark = params.get("park");
+    const authErrorParam = params.get("error");
+    const deniedRoleParam = params.get("denied");
+
+    if (authErrorParam === "unauthorized") {
+      if (isVendor) {
+        setAuthNotice(
+          deniedRoleParam
+            ? `Signed in as "${deniedRoleParam}". Sign in with the Vendor account assigned to this stall.`
+            : "Cross-stall or unauthenticated access blocked. Sign in with the Vendor account that owns this stall."
+        );
+      } else {
+        setAuthNotice(
+          deniedRoleParam
+            ? `Signed in as "${deniedRoleParam}". Sign in with a Diner account to view customer pages.`
+            : "Diner login is required before accessing menus, stall pages, or live KOTs."
+        );
+      }
+    }
 
     let detectedParkId: string | null = directPark;
     if (directTable) {
@@ -137,15 +156,26 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
       }
 
       const fallbackDest = isVendor ? "/vendor" : "/menu?table=08";
-      const safeNext =
+      const safeCustomerNext =
         !isVendor &&
         nextPath &&
         nextPath.startsWith("/") &&
         !nextPath.startsWith("//") &&
         !nextPath.startsWith("/admin") &&
-        !nextPath.startsWith("/portal")
+        !nextPath.startsWith("/portal") &&
+        !nextPath.startsWith("/vendor")
           ? nextPath
           : null;
+      const safeVendorNext =
+        isVendor &&
+        typeof data.shopId === "string" &&
+        nextPath &&
+        (nextPath.startsWith(`/portal/${data.shopId}/`) ||
+          nextPath.startsWith(`/portal/${encodeURIComponent(data.shopId)}/`) ||
+          nextPath === "/vendor/scan")
+          ? nextPath
+          : null;
+      const safeNext = safeCustomerNext || safeVendorNext;
 
       if (!isVendor) {
         const uid = typeof data.userId === "string" ? data.userId : null;
@@ -206,6 +236,11 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
               <p className="mt-3 text-sm text-[#6B645C] leading-relaxed">
                 {subtitle}
               </p>
+              {authNotice && (
+                <div className="mt-4 rounded-[4px] border border-[#C84B31] bg-[#FFFFFF] px-3 py-2 text-xs text-[#C84B31] font-medium">
+                  {authNotice}
+                </div>
+              )}
               {!isVendor && (scannedTable || scannedParkName || scannedParkId) && (
                 <div className="mt-4 rounded-[4px] border border-[#2D5A43] bg-[#FFFFFF] px-3 py-2 text-xs text-[#2D5A43] font-semibold mono-num">
                   TABLE QR DETECTED

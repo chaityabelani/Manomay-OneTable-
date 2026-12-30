@@ -4,7 +4,6 @@ import {
   getShopById,
   hydrateCatalogFromStorage,
   listFoodParks,
-  listShops,
   persistCatalogToStorage,
 } from "@/lib/data-service";
 import { hashPassword, verifyPassword } from "@/lib/password";
@@ -13,7 +12,7 @@ import {
   supabasePasswordLogin,
 } from "@/lib/supabase-auth";
 import { DEFAULT_PARK_ID } from "@/lib/seed";
-import type { ShopDTO, UserProfileDTO, UserRole } from "@/types/manomay";
+import type { UserProfileDTO, UserRole } from "@/types/manomay";
 
 export interface RegisteredAuthUser {
   userId: string;
@@ -26,42 +25,6 @@ export interface RegisteredAuthUser {
   stallNumber?: string;
   cuisine?: string;
   parkId: string;
-}
-
-export async function resolveVendorShopForLogin(
-  email?: string,
-  requestedShopId?: string
-): Promise<ShopDTO | null> {
-  if (requestedShopId && requestedShopId !== "auto") {
-    const explicit = await getShopById(requestedShopId);
-    if (explicit) return explicit;
-  }
-
-  const shops = await listShops("all");
-  if (email) {
-    const lower = email.trim().toLowerCase();
-    const localPart = lower.split("@")[0] || lower;
-
-    // Match by explicit shopId or slug or stall name tokens in the login email
-    const matched = shops.find((s) => {
-      const idMatch = localPart.includes(s.id.toLowerCase());
-      const slugMatch = s.slug
-        ? localPart.includes(s.slug.toLowerCase()) ||
-          s.slug
-            .toLowerCase()
-            .split("-")
-            .some((token) => token.length >= 4 && localPart.includes(token))
-        : false;
-      const nameTokenMatch = s.name
-        .toLowerCase()
-        .split(/\s+/)
-        .some((word) => word.length >= 4 && localPart.includes(word));
-      return idMatch || slugMatch || nameTokenMatch;
-    });
-    if (matched) return matched;
-  }
-
-  return shops[0] ?? null;
 }
 
 export async function registerAccount(input: {

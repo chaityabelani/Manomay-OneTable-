@@ -26,6 +26,7 @@ const PUBLIC_PATHS = [
 const ROLE_RULES: Array<{ prefix: string; allowedRoles: string[] }> = [
   { prefix: "/dashboard", allowedRoles: ["customer"] },
   { prefix: "/menu", allowedRoles: ["customer"] },
+  { prefix: "/vendors", allowedRoles: ["customer"] },
   { prefix: "/shop", allowedRoles: ["customer"] },
   { prefix: "/cart", allowedRoles: ["customer"] },
   { prefix: "/checkout", allowedRoles: ["customer"] },
@@ -36,6 +37,36 @@ const ROLE_RULES: Array<{ prefix: string; allowedRoles: string[] }> = [
   { prefix: "/park", allowedRoles: ["customer"] },
   { prefix: "/home", allowedRoles: ["customer"] },
 ];
+
+function buildRoleLoginUrl(
+  req: NextRequest,
+  targetRole: string | undefined,
+  opts?: { denied?: string; error?: string; nextOverride?: string }
+): URL {
+  const loginUrl = req.nextUrl.clone();
+  loginUrl.pathname =
+    targetRole === "customer"
+      ? "/login/consumer"
+      : targetRole === "vendor"
+        ? "/login/vendor"
+        : targetRole === "super-admin"
+          ? "/login/admin"
+          : "/login";
+  loginUrl.search = "";
+  const nextTarget =
+    opts?.nextOverride ?? `${req.nextUrl.pathname}${req.nextUrl.search}`;
+  loginUrl.searchParams.set("next", nextTarget);
+  if (targetRole) {
+    loginUrl.searchParams.set("required", targetRole);
+  }
+  if (opts?.denied) {
+    loginUrl.searchParams.set("denied", opts.denied);
+  }
+  if (opts?.error) {
+    loginUrl.searchParams.set("error", opts.error);
+  }
+  return loginUrl;
+}
 
 async function readJwtToken(
   token: string | undefined
@@ -55,11 +86,7 @@ async function readJwtToken(
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  if (
-    PUBLIC_PATHS.includes(pathname) ||
-    pathname === "/vendors" ||
-    pathname.startsWith("/vendors/")
-  ) {
+  if (PUBLIC_PATHS.includes(pathname)) {
     return NextResponse.next();
   }
 
@@ -93,47 +120,22 @@ export async function middleware(req: NextRequest) {
   }
 
   if (!role) {
-    const loginUrl = req.nextUrl.clone();
     const targetRole = matched?.allowedRoles[0];
-    loginUrl.pathname =
-      targetRole === "customer"
-        ? "/login/consumer"
-        : targetRole === "vendor"
-          ? "/login/vendor"
-          : targetRole === "super-admin"
-            ? "/login/admin"
-            : "/";
-    loginUrl.searchParams.set("next", `${pathname}${req.nextUrl.search}`);
-    if (targetRole) {
-      loginUrl.searchParams.set("required", targetRole);
-    }
-    if (pathname.startsWith("/admin")) {
-      loginUrl.searchParams.set("error", "unauthorized");
-    }
-    return NextResponse.redirect(loginUrl);
+    return NextResponse.redirect(
+      buildRoleLoginUrl(req, targetRole, {
+        error: pathname.startsWith("/admin") ? "unauthorized" : undefined,
+      })
+    );
   }
 
   if (matched && !matched.allowedRoles.includes(role)) {
-    if (role === "super-admin") {
-      const adminHome = req.nextUrl.clone();
-      adminHome.pathname = "/admin";
-      adminHome.search = "";
-      return NextResponse.redirect(adminHome);
-    }
-    if (role === "vendor") {
-      const vendorHome = req.nextUrl.clone();
-      vendorHome.pathname = shopId
-        ? `/portal/${encodeURIComponent(shopId)}/dashboard`
-        : "/signup/vendor";
-      vendorHome.search = "";
-      return NextResponse.redirect(vendorHome);
-    }
-    const loginUrl = req.nextUrl.clone();
-    loginUrl.pathname = "/";
-    loginUrl.searchParams.set("required", matched.allowedRoles[0]);
-    loginUrl.searchParams.set("denied", role);
-    loginUrl.searchParams.set("next", pathname);
-    return NextResponse.redirect(loginUrl);
+    const targetRole = matched.allowedRoles[0];
+    return NextResponse.redirect(
+      buildRoleLoginUrl(req, targetRole, {
+        denied: role,
+        error: "unauthorized",
+      })
+    );
   }
 
   // Tenant isolation for /portal/[vendor_id]/* and redirect legacy /vendor
@@ -148,14 +150,15 @@ export async function middleware(req: NextRequest) {
   if (pathname.startsWith("/portal")) {
     const routeVendorId = decodeURIComponent(pathname.split("/")[2] || "");
     if (!shopId) {
-      const loginUrl = req.nextUrl.clone();
-      loginUrl.pathname = "/login/vendor";
-      return NextResponse.redirect(loginUrl);
+      return NextResponse.redirect(
+        buildRoleLoginUrl(req, "vendor", { error: "unauthorized" })
+      );
     }
+    // Never silently redirect a cross-stall URL into another vendor's portal; force vendor re-auth
     if (!routeVendorId || routeVendorId !== shopId) {
-      const ownPortal = req.nextUrl.clone();
-      ownPortal.pathname = `/portal/${encodeURIComponent(shopId)}/dashboard`;
-      return NextResponse.redirect(ownPortal);
+      return NextResponse.redirect(
+        buildRoleLoginUrl(req, "vendor", { error: "unauthorized" })
+      );
     }
   }
 

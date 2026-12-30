@@ -19,11 +19,17 @@ export function useVendorOrders(vendorId: string) {
     async (withSpinner = false) => {
       if (withSpinner) setLoading(true);
       try {
-        const res = await fetch("/api/orders", { cache: "no-store" });
+        const res = await fetch(
+          `/api/orders?shopId=${encodeURIComponent(vendorId)}`,
+          { cache: "no-store" }
+        );
         if (res.ok) {
           const data = await res.json();
+          const scopedOrders = ((data.orders ?? []) as OrderDTO[]).filter(
+            (o) => o.shopId === vendorId
+          );
           setOrders(
-            mergeWithLiveLedger(data.orders ?? [], { shopId: vendorId })
+            mergeWithLiveLedger(scopedOrders, { shopId: vendorId })
           );
         } else {
           setOrders(mergeWithLiveLedger([], { shopId: vendorId }));

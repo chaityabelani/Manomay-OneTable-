@@ -124,7 +124,9 @@ export default function CartPage() {
       <main className="mx-auto max-w-3xl px-4 sm:px-6 py-5 sm:py-8 space-y-5 sm:space-y-6">
         <div className="flex items-center justify-between">
           <Link
-            href="/menu"
+            href={`/menu?park=${encodeURIComponent(parkId)}&table=${encodeURIComponent(
+              (tableNumber || "TBL-08").replace("TBL-", "")
+            )}`}
             className="mono-num inline-flex items-center gap-1.5 text-xs font-medium text-[#6B645C] hover:text-[#1E1B18]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
@@ -209,7 +211,9 @@ export default function CartPage() {
                 Add dishes from any stall and pay once in the thumb dock.
               </p>
               <Link
-                href="/menu"
+                href={`/menu?park=${encodeURIComponent(parkId)}&table=${encodeURIComponent(
+                  (tableNumber || "TBL-08").replace("TBL-", "")
+                )}`}
                 className="min-h-[48px] stamp-btn mt-5 inline-flex items-center gap-2 bg-[#C84B31] text-[#FFFFFF] px-5 text-xs font-semibold"
               >
                 <span>Explore Today’s Kitchens</span>

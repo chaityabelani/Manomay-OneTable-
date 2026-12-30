@@ -31,7 +31,10 @@ import type {
 } from "@/types/manomay";
 
 export default function UserDashboardPage() {
-  const { addItem, bindUserSession, ownerUserId } = useCartStore();
+  const { addItem, bindUserSession, ownerUserId, parkId, tableNumber } = useCartStore();
+  const activeMenuHref = `/menu?park=${encodeURIComponent(
+    parkId || "park-indiranagar-01"
+  )}&table=${encodeURIComponent((tableNumber || "TBL-08").replace("TBL-", ""))}`;
   const [section, setSection] = useState<"overview" | "orders" | "wishlist" | "profile">(
     "overview"
   );
@@ -227,7 +230,7 @@ export default function UserDashboardPage() {
               <button
                 type="button"
                 onClick={async () => {
-                  await fetch("/api/auth/role?scope=customer", { method: "DELETE" });
+                  await fetch("/api/auth/role?scope=all", { method: "DELETE" });
                   bindUserSession(null);
                   syncLiveLedgerUser(null);
                   window.location.assign("/login/consumer");
@@ -267,13 +270,13 @@ export default function UserDashboardPage() {
             </nav>
 
             <div className="hidden lg:flex mt-4 pt-3 border-t border-[#EAE4DA] items-center justify-between">
-              <Link href="/menu" className="mono-num text-[11px] text-[#6B645C] hover:text-[#1E1B18]">
+              <Link href={activeMenuHref} className="mono-num text-[11px] text-[#6B645C] hover:text-[#1E1B18]">
                 Back to Menu
               </Link>
               <button
                 type="button"
                 onClick={async () => {
-                  await fetch("/api/auth/role?scope=customer", { method: "DELETE" });
+                  await fetch("/api/auth/role?scope=all", { method: "DELETE" });
                   bindUserSession(null);
                   syncLiveLedgerUser(null);
                   window.location.assign("/login/consumer");
@@ -382,7 +385,7 @@ export default function UserDashboardPage() {
                 ) : (
                   <p className="mt-3 text-xs text-[#6B645C]">
                     No active kitchen tickets in progress.{" "}
-                    <Link href="/menu" className="text-[#C84B31] underline font-medium">
+                    <Link href={activeMenuHref} className="text-[#C84B31] underline font-medium">
                       Browse Today’s Kitchens →
                     </Link>
                   </p>
@@ -405,7 +408,7 @@ export default function UserDashboardPage() {
                   </div>
                 </div>
                 <Link
-                  href="/menu"
+                  href={activeMenuHref}
                   className="mt-4 inline-block mono-num text-[11px] font-semibold text-[#C98A1C] hover:underline"
                 >
                   EARN 10 PTS / ₹100 SPENT →

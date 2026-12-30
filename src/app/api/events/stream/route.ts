@@ -1,5 +1,5 @@
-import { NextRequest } from "next/server";
-import { getCurrentSession } from "@/lib/auth";
+import { NextRequest, NextResponse } from "next/server";
+import { requireRole } from "@/lib/auth";
 import {
   ensureSupabasePool,
   getMemoryStore,
@@ -23,13 +23,29 @@ export async function GET(req: NextRequest) {
   const shopIdFilter = req.nextUrl.searchParams.get("shopId")?.trim() || null;
   const isBoardStream = req.nextUrl.searchParams.get("board") === "1";
 
-  const [targetShop, customerSession] = await Promise.all([
-    shopIdFilter ? getShopById(shopIdFilter) : Promise.resolve(null),
-    !shopIdFilter && !isBoardStream
-      ? getCurrentSession("customer")
-      : Promise.resolve(null),
-  ]);
-  const customerUserId = customerSession?.userId ?? null;
+  const auth = await requireRole(
+    shopIdFilter ? ["vendor", "super-admin"] : ["customer", "super-admin"]
+  );
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
+  if (
+    shopIdFilter &&
+    auth.session.role === "vendor" &&
+    auth.session.shopId !== shopIdFilter
+  ) {
+    return NextResponse.json(
+      { error: "Forbidden: cannot subscribe to another vendor's order stream." },
+      { status: 403 }
+    );
+  }
+
+  const targetShop = shopIdFilter ? await getShopById(shopIdFilter) : null;
+  const customerUserId =
+    auth.session.role === "customer" && !isBoardStream
+      ? auth.session.userId
+      : null;
 
   const encoder = new TextEncoder();
 
@@ -60,12 +76,18 @@ export async function GET(req: NextRequest) {
           if (customerUserId && event.payload.userId !== customerUserId) {
             return;
           }
-          if (
-            targetShop &&
-            event.payload.shopName !== targetShop.name &&
-            event.payload.stallNumber !== targetShop.stallNumber
-          ) {
-            return;
+          if (shopIdFilter) {
+            if (event.payload.shopId && event.payload.shopId !== shopIdFilter) {
+              return;
+            }
+            if (
+              !event.payload.shopId &&
+              targetShop &&
+              event.payload.shopName !== targetShop.name &&
+              event.payload.stallNumber !== targetShop.stallNumber
+            ) {
+              return;
+            }
           }
           if (seenNotifIds.has(event.payload.id)) {
             return;

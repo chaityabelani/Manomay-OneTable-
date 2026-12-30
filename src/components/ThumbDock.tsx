@@ -50,7 +50,9 @@ export function ThumbDock({ onSearchClick }: ThumbDockProps) {
       <div className="mx-auto max-w-2xl flex items-center justify-between gap-1.5 sm:gap-2">
         {/* Browse */}
         <Link
-          href={`/menu?table=${encodeURIComponent(cleanTable)}`}
+          href={`/menu?table=${encodeURIComponent(cleanTable)}${
+            parkId ? `&park=${encodeURIComponent(parkId)}` : ""
+          }`}
           className={`min-h-[48px] flex-1 rounded-[4px] border px-2 sm:px-3 flex items-center justify-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-colors ${
             isMenu
               ? "border-[#1C1917] bg-[#1C1917] text-[#FAF8F4]"

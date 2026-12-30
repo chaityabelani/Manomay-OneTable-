@@ -112,6 +112,8 @@ export function recordOrderStatusChange(
     id: `notif-sync-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     parkId: order.parkId,
     tableNumber: order.tableNumber,
+    shopId: order.shopId,
+    userId: order.userId,
     orderId: order.id,
     kotCode: order.kotCode,
     shopName: order.shopName,

@@ -22,12 +22,17 @@ export default async function VendorPortalLayout({
     redirect("/login/vendor");
   }
 
+  const requestedVendorId = decodeURIComponent(vendor_id);
   const assignedShopId = session.shopId;
   if (!assignedShopId) {
     redirect("/signup/vendor");
   }
-  if (decodeURIComponent(vendor_id) !== assignedShopId) {
-    redirect(`/portal/${encodeURIComponent(assignedShopId)}/dashboard`);
+  if (requestedVendorId !== assignedShopId) {
+    redirect(
+      `/login/vendor?error=unauthorized&required=vendor&next=${encodeURIComponent(
+        `/portal/${encodeURIComponent(requestedVendorId)}/dashboard`
+      )}`
+    );
   }
 
   const shop = await resolveShopForSession({

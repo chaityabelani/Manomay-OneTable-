@@ -22,8 +22,12 @@ export function OrderToast({ notification, onDismiss }: OrderToastProps) {
       : `${notification.kotCode} · ${notification.status}`;
 
   const actionHref = isPlaced
-    ? "/vendor"
-    : `/confirmation?table=${encodeURIComponent(notification.tableNumber)}`;
+    ? notification.shopId
+      ? `/portal/${encodeURIComponent(notification.shopId)}/orders/active`
+      : "/vendor"
+    : `/confirmation?table=${encodeURIComponent(notification.tableNumber)}${
+        notification.parkId ? `&park=${encodeURIComponent(notification.parkId)}` : ""
+      }`;
   const actionLabel = isPlaced
     ? "OPEN QUEUE →"
     : isReady

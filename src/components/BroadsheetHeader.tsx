@@ -8,18 +8,6 @@ import { syncLiveLedgerUser } from "@/lib/live-sync";
 import { useCartStore } from "@/store/useCartStore";
 import type { UserRole } from "@/types/manomay";
 
-const headerRoleCache = new Map<
-  string,
-  {
-    role: UserRole | null;
-    name: string | null;
-    shopId: string | null;
-    parkId: string;
-    tvBoardEnabled: boolean;
-    ts: number;
-  }
->();
-
 export function BroadsheetHeader() {
   const pathname = usePathname();
   const cartParkId = useCartStore((s) => s.parkId);
@@ -42,6 +30,10 @@ export function BroadsheetHeader() {
       : pathname.startsWith("/admin")
         ? "admin"
         : pathname.startsWith("/menu") ||
+            pathname.startsWith("/vendors") ||
+            pathname.startsWith("/shop") ||
+            pathname.startsWith("/park") ||
+            pathname.startsWith("/home") ||
             pathname.startsWith("/dashboard") ||
             pathname.startsWith("/cart") ||
             pathname.startsWith("/checkout") ||
@@ -56,7 +48,6 @@ export function BroadsheetHeader() {
   useEffect(() => {
     setMounted(true);
     const onTvToggle = (ev: Event) => {
-      headerRoleCache.clear();
       const detail = (ev as CustomEvent<{ enabled?: boolean; parkId?: string }>).detail;
       if (typeof detail?.enabled === "boolean") {
         setTvBoardEnabled(detail.enabled);
@@ -70,17 +61,19 @@ export function BroadsheetHeader() {
   }, []);
 
   useEffect(() => {
-    const cacheKey = `${scope || "default"}:${cartParkId}`;
-    const cached = headerRoleCache.get(cacheKey);
-    if (cached && Date.now() - cached.ts < 15_000) {
-      setRole(cached.role);
-      setUserName(cached.name);
-      setShopId(cached.shopId);
-      setParkId(cached.parkId);
-      setTvBoardEnabled(cached.tvBoardEnabled);
+    const isPublicAuthPage =
+      pathname === "/" ||
+      pathname === "/login" ||
+      pathname.startsWith("/login/") ||
+      pathname.startsWith("/signup/");
+    if (isPublicAuthPage) {
+      setRole(null);
+      setUserName(null);
+      setShopId(null);
       return;
     }
 
+    let cancelled = false;
     const params = new URLSearchParams();
     if (scope) params.set("scope", scope);
     if (cartParkId) params.set("parkId", cartParkId);
@@ -88,6 +81,7 @@ export function BroadsheetHeader() {
     fetch(url, { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
+        if (cancelled) return;
         const nextRole: UserRole | null = d.session?.role ?? null;
         const nextName: string | null = d.session?.name ?? null;
         const nextShopId: string | null = d.session?.shopId ?? null;
@@ -105,14 +99,6 @@ export function BroadsheetHeader() {
           useCartStore.getState().bindUserSession(null);
           syncLiveLedgerUser(null);
         }
-        headerRoleCache.set(cacheKey, {
-          role: nextRole,
-          name: nextName,
-          shopId: nextShopId,
-          parkId: nextParkId,
-          tvBoardEnabled: nextTvEnabled,
-          ts: Date.now(),
-        });
         setRole(nextRole);
         setUserName(nextName);
         setShopId(nextShopId);
@@ -120,24 +106,26 @@ export function BroadsheetHeader() {
         setTvBoardEnabled(nextTvEnabled);
       })
       .catch(() => {});
-  }, [scope, cartParkId]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname, scope, cartParkId]);
 
   const handleSignOut = async () => {
     const signedOutRole = role;
-    headerRoleCache.clear();
-    const deleteUrl = scope
-      ? `/api/auth/role?scope=${scope}`
-      : "/api/auth/role?scope=all";
-    await fetch(deleteUrl, { method: "DELETE" });
-    if (signedOutRole === "customer" || scope === "customer" || !scope) {
-      useCartStore.getState().bindUserSession(null);
-      syncLiveLedgerUser(null);
-    }
+    await fetch("/api/auth/role?scope=all", { method: "DELETE" });
+    useCartStore.getState().bindUserSession(null);
+    syncLiveLedgerUser(null);
     setRole(null);
     setUserName(null);
     setShopId(null);
     window.location.assign(
-      signedOutRole === "customer" ? "/login/consumer" : "/login"
+      signedOutRole === "customer"
+        ? "/login/consumer"
+        : signedOutRole === "super-admin"
+          ? "/login/admin"
+          : "/login/vendor"
     );
   };
 
@@ -149,7 +137,9 @@ export function BroadsheetHeader() {
       ? [
           { href: "/home", label: "Home", match: "/home" },
           {
-            href: `/menu?table=${encodeURIComponent(tableNumber.replace("TBL-", ""))}`,
+            href: `/menu?park=${encodeURIComponent(parkId)}&table=${encodeURIComponent(
+              tableNumber.replace("TBL-", "")
+            )}`,
             label: "Menu",
             match: "/menu",
           },

@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import {
   BarChart3,
   CheckCircle2,
-  ExternalLink,
   Flame,
   LayoutDashboard,
   ScanLine,
@@ -144,20 +143,13 @@ export function VendorPortalShell({ shop, parkName, children }: VendorPortalShel
               })}
             </nav>
 
-            <div className="pt-2 sm:pt-3 border-t border-[#EAE4DA] grid grid-cols-2 lg:grid-cols-1 gap-2">
+            <div className="pt-2 sm:pt-3 border-t border-[#EAE4DA]">
               <Link
                 href="/vendor/scan"
                 className="min-h-[40px] stamp-btn w-full inline-flex items-center justify-center gap-1.5 bg-[#2D5A43] text-[#FFFFFF] px-2.5 py-2 text-xs font-semibold whitespace-nowrap"
               >
                 <ScanLine className="h-3.5 w-3.5 shrink-0" />
                 <span>AI Menu Scan</span>
-              </Link>
-              <Link
-                href={`/vendors/${encodeURIComponent(shop.slug || shop.id)}`}
-                className="min-h-[40px] w-full inline-flex items-center justify-center gap-1.5 rounded-[4px] border border-[#EAE4DA] bg-[#FAF8F4] px-2.5 py-2 text-xs font-medium text-[#1E1B18] hover:border-[#1E1B18] whitespace-nowrap"
-              >
-                <span>Public Profile</span>
-                <ExternalLink className="h-3 w-3 shrink-0" />
               </Link>
             </div>
           </div>

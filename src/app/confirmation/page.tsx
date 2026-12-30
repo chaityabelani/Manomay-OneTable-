@@ -16,10 +16,14 @@ function ConfirmationContent() {
   const searchParams = useSearchParams();
   const lastGroupId = useCartStore((s) => s.lastGroupId);
   const storeTable = useCartStore((s) => s.tableNumber);
+  const storePark = useCartStore((s) => s.parkId);
 
   const queryGroupId = searchParams.get("groupId");
   const queryTable = searchParams.get("table");
   const queryPark = searchParams.get("park");
+  const activeMenuHref = `/menu?park=${encodeURIComponent(
+    queryPark || storePark || "park-indiranagar-01"
+  )}&table=${encodeURIComponent((queryTable || storeTable || "TBL-08").replace("TBL-", ""))}`;
 
   const {
     group,
@@ -91,7 +95,7 @@ function ConfirmationContent() {
               <span>SYNC NOW</span>
             </button>
             <Link
-              href="/menu"
+              href={activeMenuHref}
               className="flex-1 sm:flex-none min-h-[44px] stamp-btn inline-flex items-center justify-center gap-1.5 bg-[#C84B31] text-[#FCFBF7] px-3.5 py-1.5 text-xs font-semibold"
             >
               <span>ADD DISHES</span>
@@ -141,7 +145,7 @@ function ConfirmationContent() {
               No active KOTs found for this table yet.
             </p>
             <Link
-              href="/menu"
+              href={activeMenuHref}
               className="stamp-btn mt-4 inline-block bg-[#C84B31] text-[#FCFBF7] px-5 py-2 text-xs font-semibold"
             >
               ORDER FROM MENU

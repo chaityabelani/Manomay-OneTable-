@@ -95,7 +95,7 @@ export default async function VendorProfilePage({
             <span>ALL STALL VENDORS</span>
           </Link>
           <Link
-            href="/menu"
+            href={`/menu?park=${encodeURIComponent(shop.parkId)}`}
             className="mono-num text-xs font-semibold text-[#C84B31] hover:underline"
           >
             OPEN FULL PARK MENU →

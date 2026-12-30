@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Clock, Minus, Plus } from "lucide-react";
 import { DietMark } from "@/components/DietMark";
 import { FoodThumbnail } from "@/components/FoodThumbnail";
@@ -14,10 +14,17 @@ interface ProductGridProps {
 }
 
 export function ProductGrid({ shop, products }: ProductGridProps) {
-  const { items, addItem, updateQuantity, activeDinerName } = useCartStore();
+  const { items, parkId, addItem, updateQuantity, setTableContext, activeDinerName } =
+    useCartStore();
   const [dietFilter, setDietFilter] = useState<"all" | "veg" | "non-veg">("all");
   const [selectedModifiers, setSelectedModifiers] = useState<Record<string, string>>({});
   const [closedAlert, setClosedAlert] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (shop.parkId && parkId !== shop.parkId) {
+      setTableContext({ parkId: shop.parkId });
+    }
+  }, [shop.parkId, parkId, setTableContext]);
 
   const isClosed = !shop.isOpen;
   const visible = products.filter((p) => {
