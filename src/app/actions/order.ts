@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import { getCurrentSession } from "@/lib/auth";
 import { clearSharedTab, createSplitOrderGroup } from "@/lib/data-service";
 import type { OrderGroupDTO } from "@/types/manomay";
 
@@ -43,9 +44,18 @@ export async function createOrder(
     };
   }
 
+  const session = await getCurrentSession("customer");
+  if (!session || session.role !== "customer") {
+    return {
+      ok: false,
+      error: "Customer sign-in required to place an order.",
+    };
+  }
+
   try {
     const group = await createSplitOrderGroup({
       ...parsed.data,
+      userId: session.userId,
       markPaid: true,
     });
     if (parsed.data.clearTabAfterOrder) {

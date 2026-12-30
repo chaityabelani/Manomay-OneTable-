@@ -46,6 +46,10 @@ export async function GET(req: NextRequest) {
       ? auth.session.shopId
       : searchParams.get("shopId") || undefined;
 
+  const isBoardQuery =
+    searchParams.get("board") === "1" ||
+    (Boolean(parkId) && !tableNumber && !groupId);
+
   if (groupId) {
     if (auth.session.role !== "customer") {
       return NextResponse.json(
@@ -57,15 +61,34 @@ export async function GET(req: NextRequest) {
     if (!group) {
       return NextResponse.json({ error: "Order group not found" }, { status: 404 });
     }
+    if (!group.userId || group.userId !== auth.session.userId) {
+      return NextResponse.json(
+        { error: "Forbidden: this order receipt belongs to another user." },
+        { status: 403 }
+      );
+    }
     return NextResponse.json(
       { group },
       { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
     );
   }
 
+  // Live KOT / personal customer order checks are strictly isolated per userId;
+  // only the Hall TV Token Board shows park-wide token status screens.
+  const scopedUserId =
+    auth.session.role === "customer" && !isBoardQuery
+      ? auth.session.userId
+      : undefined;
+
   const [orders, notifications, pool, park] = await Promise.all([
-    listOrders({ parkId, shopId, tableNumber, forceFresh: true }),
-    listRecentNotifications(tableNumber, parkId, true),
+    listOrders({
+      parkId,
+      shopId,
+      tableNumber,
+      userId: scopedUserId,
+      forceFresh: true,
+    }),
+    listRecentNotifications(tableNumber, parkId, true, scopedUserId),
     ensureSupabasePool(),
     getFoodPark(parkId, true),
   ]);
@@ -140,6 +163,7 @@ export async function POST(req: NextRequest) {
       parkId: body.parkId,
       tableNumber: body.tableNumber,
       sessionId: body.sessionId,
+      userId: auth.session.userId,
       pickupMode: body.pickupMode || "together",
       settlementMode: body.settlementMode || "single_host",
       items: body.items || [],

@@ -3,11 +3,13 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowRight, Eye, EyeOff, KeyRound, Lock, ShieldCheck, Store, User } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, KeyRound, Lock, ShieldCheck, Store } from "lucide-react";
 import type { UserRole } from "@/types/manomay";
 
+type PortalLoginRole = "vendor" | "super-admin";
+
 const ROLE_CONFIG: Record<
-  UserRole,
+  PortalLoginRole,
   {
     label: string;
     placeholderEmail: string;
@@ -17,14 +19,6 @@ const ROLE_CONFIG: Record<
     icon: React.ComponentType<{ className?: string }>;
   }
 > = {
-  customer: {
-    label: "Consumer",
-    placeholderEmail: "diner@company.com",
-    defaultDest: "/menu?table=08",
-    description: "Browse food park menus, order across stalls, track live KOTs, and manage your dashboard.",
-    badge: "DINER + DASHBOARD",
-    icon: User,
-  },
   vendor: {
     label: "Vendor",
     placeholderEmail: "stall@company.com",
@@ -44,7 +38,7 @@ const ROLE_CONFIG: Record<
 };
 
 interface LoginViewProps {
-  initialRole?: UserRole;
+  initialRole?: PortalLoginRole;
 }
 
 export function LoginView({ initialRole }: LoginViewProps = {}) {
@@ -54,12 +48,12 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
   const nextPath = searchParams.get("next");
   const authError = searchParams.get("error");
 
-  const [selectedRole, setSelectedRole] = useState<UserRole>(
+  const [selectedRole, setSelectedRole] = useState<PortalLoginRole>(
     initialRole && ROLE_CONFIG[initialRole]
       ? initialRole
-      : required && ROLE_CONFIG[required]
+      : required && (required === "vendor" || required === "super-admin")
         ? required
-        : "customer"
+        : "vendor"
   );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -83,7 +77,7 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
     };
   }, []);
 
-  const switchRole = (role: UserRole) => {
+  const switchRole = (role: PortalLoginRole) => {
     setSelectedRole(role);
     setError(null);
     setEmail("");
@@ -151,10 +145,17 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
             </p>
 
             <p className="mt-4 text-sm text-[#6B645C] leading-relaxed">
-              Sign in with your Consumer, Vendor, or Super-Admin credentials to
-              access food-park menus, kitchen dispatch queues, or platform
-              governance.
+              Sign in with your Vendor or Admin credentials to manage kitchen
+              dispatch queues, stall menus, or food-park governance.
             </p>
+
+            <div className="mt-5 rounded-[4px] border border-[#EAE4DA] bg-[#FFFFFF] p-3.5 text-xs text-[#6B645C]">
+              <strong className="mono-num text-[10px] uppercase tracking-wider text-[#2D5A43] block mb-1">
+                DINER / USER ACCESS
+              </strong>
+              Customers sign in separately by scanning the Food Park table QR
+              code placed on their table.
+            </div>
 
             {denied && required && (
               <div className="mt-5 rounded-[4px] border border-[#C84B31] bg-[#FFFFFF] p-3.5 text-xs text-[#C84B31]">
@@ -196,10 +197,10 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
         <div className="lg:col-span-6 p-7 sm:p-10 space-y-6">
           <div>
             <span className="mono-num text-[11px] font-semibold uppercase tracking-widest text-[#6B645C]">
-              SELECT ACCOUNT ROLE
+              SELECT PORTAL ROLE
             </span>
-            <div className="mt-2.5 grid grid-cols-3 gap-2">
-              {(["customer", "vendor", "super-admin"] as UserRole[]).map((role) => {
+            <div className="mt-2.5 grid grid-cols-2 gap-2">
+              {(["vendor", "super-admin"] as PortalLoginRole[]).map((role) => {
                 const cfg = ROLE_CONFIG[role];
                 const active = selectedRole === role;
                 return (
@@ -323,18 +324,16 @@ export function LoginView({ initialRole }: LoginViewProps = {}) {
 
           {selectedRole !== "super-admin" && (
             <div className="pt-4 border-t border-[#EAE4DA] flex flex-wrap items-center justify-between gap-2 text-xs text-[#6B645C]">
-              <span>
-                New {activeConfig.label.toLowerCase()}?
-              </span>
+              <span>New Vendor?</span>
               <div className="flex items-center gap-3 mono-num font-semibold">
                 <Link
-                  href={selectedRole === "vendor" ? "/signup/vendor" : "/signup/consumer"}
+                  href="/signup/vendor"
                   className="text-[#C84B31] hover:underline"
                 >
-                  Create {activeConfig.label} Account →
+                  Create Vendor Account →
                 </Link>
                 <Link
-                  href={selectedRole === "vendor" ? "/login/vendor" : "/login/consumer"}
+                  href="/login/vendor"
                   className="text-[#1E1B18] hover:underline"
                 >
                   Dedicated Portal

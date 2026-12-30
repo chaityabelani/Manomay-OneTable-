@@ -92,7 +92,7 @@ export function getMemoryStore(): MemoryStore {
       tableSessions: [],
       notifications: SEED_NOTIFICATIONS.map((n) => ({ ...n })),
       users: SEED_USERS.map((u) => ({ ...u })),
-      wishlists: { "usr-customer": [...SEED_WISHLIST_PRODUCT_IDS] },
+      wishlists: {},
       reviews: SEED_REVIEWS.map((r) => ({ ...r })),
       coupons: SEED_COUPONS.map((c) => ({ ...c })),
       payouts: SEED_PAYOUTS.map((p) => ({ ...p })),
@@ -133,6 +133,12 @@ export async function hydrateCatalogFromStorage(forceFresh = false): Promise<voi
   mem.coupons = remote.coupons;
   mem.reviews = remote.reviews;
   mem.inquiries = remote.inquiries;
+  if (Array.isArray(remote.users)) {
+    mem.users = remote.users;
+  }
+  if (remote.wishlists && typeof remote.wishlists === "object") {
+    mem.wishlists = remote.wishlists;
+  }
 }
 
 export async function persistCatalogToStorage(): Promise<void> {
@@ -143,6 +149,8 @@ export async function persistCatalogToStorage(): Promise<void> {
     coupons: mem.coupons,
     reviews: mem.reviews,
     inquiries: mem.inquiries,
+    users: mem.users,
+    wishlists: mem.wishlists,
   });
 }
 
@@ -455,6 +463,7 @@ function rowToOrder(r: Record<string, unknown>): OrderDTO {
     stallNumber: String(r.stall_number),
     tableNumber: String(r.table_number),
     sessionId: r.session_id ? String(r.session_id) : undefined,
+    userId: r.user_id ? String(r.user_id) : undefined,
     items: Array.isArray(r.items) ? (r.items as OrderLineItem[]) : [],
     subtotal: Number(r.subtotal),
     gstAmount: Number(r.gst_amount),
@@ -479,6 +488,7 @@ function rowToOrderGroup(r: Record<string, unknown>): OrderGroupDTO {
     parkId: String(r.park_id),
     tableNumber: String(r.table_number),
     sessionId: r.session_id ? String(r.session_id) : undefined,
+    userId: r.user_id ? String(r.user_id) : undefined,
     dinerNames: Array.isArray(r.diner_names) ? (r.diner_names as string[]) : [],
     pickupMode: (r.pickup_mode as PickupMode) ?? "together",
     settlementMode: (r.settlement_mode as SettlementMode) ?? "single_host",
@@ -1145,6 +1155,7 @@ export async function createSplitOrderGroup(input: {
   parkId: string;
   tableNumber: string;
   sessionId?: string;
+  userId?: string;
   pickupMode: PickupMode;
   settlementMode: SettlementMode;
   items: OrderLineItem[];
@@ -1277,6 +1288,7 @@ export async function createSplitOrderGroup(input: {
       stallNumber: shop?.stallNumber ?? lines[0].stallNumber,
       tableNumber: normalizedTable,
       sessionId: input.sessionId,
+      userId: input.userId,
       items: lines,
       subtotal,
       gstAmount,
@@ -1304,6 +1316,7 @@ export async function createSplitOrderGroup(input: {
     parkId: input.parkId,
     tableNumber: normalizedTable,
     sessionId: input.sessionId,
+    userId: input.userId,
     dinerNames: dinerNames.length > 0 ? dinerNames : ["Table Host"],
     pickupMode: input.pickupMode,
     settlementMode: input.settlementMode,
@@ -1323,14 +1336,15 @@ export async function createSplitOrderGroup(input: {
     try {
       await client.query("BEGIN");
       await client.query(
-        `INSERT INTO order_groups (id, receipt_code, park_id, table_number, session_id, diner_names, pickup_mode, settlement_mode, subtotal, gst_amount, platform_fee, grand_total, payment_status, payment_id, order_ids)
-         VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb)`,
+        `INSERT INTO order_groups (id, receipt_code, park_id, table_number, session_id, user_id, diner_names, pickup_mode, settlement_mode, subtotal, gst_amount, platform_fee, grand_total, payment_status, payment_id, order_ids)
+         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb)`,
         [
           group.id,
           group.receiptCode,
           group.parkId,
           group.tableNumber,
           group.sessionId ?? null,
+          group.userId ?? null,
           JSON.stringify(group.dinerNames),
           group.pickupMode,
           group.settlementMode,
@@ -1346,8 +1360,8 @@ export async function createSplitOrderGroup(input: {
 
       for (const o of orders) {
         await client.query(
-          `INSERT INTO orders (id, kot_code, order_group_id, receipt_code, park_id, shop_id, shop_name, stall_number, table_number, session_id, items, subtotal, gst_amount, platform_fee, total_amount, status, payment_status, payment_id, pickup_mode, estimated_ready_minutes, fire_delay_minutes, fire_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
+          `INSERT INTO orders (id, kot_code, order_group_id, receipt_code, park_id, shop_id, shop_name, stall_number, table_number, session_id, user_id, items, subtotal, gst_amount, platform_fee, total_amount, status, payment_status, payment_id, pickup_mode, estimated_ready_minutes, fire_delay_minutes, fire_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)`,
           [
             o.id,
             o.kotCode,
@@ -1359,6 +1373,7 @@ export async function createSplitOrderGroup(input: {
             o.stallNumber,
             o.tableNumber,
             o.sessionId ?? null,
+            o.userId ?? null,
             JSON.stringify(o.items),
             o.subtotal,
             o.gstAmount,
@@ -1391,6 +1406,7 @@ export async function createSplitOrderGroup(input: {
       id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       parkId: ord.parkId,
       tableNumber: ord.tableNumber,
+      userId: ord.userId,
       orderId: ord.id,
       kotCode: ord.kotCode,
       shopName: ord.shopName,
@@ -1474,6 +1490,7 @@ export async function listOrders(filters?: {
   parkId?: string;
   shopId?: string;
   tableNumber?: string;
+  userId?: string;
   forceFresh?: boolean;
 }): Promise<OrderDTO[]> {
   const parkId =
@@ -1494,6 +1511,10 @@ export async function listOrders(filters?: {
       values.push(normalizeTableCode(filters.tableNumber));
       clauses.push(`table_number = $${values.length}`);
     }
+    if (filters?.userId) {
+      values.push(filters.userId);
+      clauses.push(`user_id = $${values.length}`);
+    }
     const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
     const { rows } = await pool.query(
       `SELECT * FROM orders ${where} ORDER BY created_at DESC LIMIT 100`,
@@ -1512,6 +1533,7 @@ export async function listOrders(filters?: {
     ) {
       return false;
     }
+    if (filters?.userId && o.userId !== filters.userId) return false;
     return true;
   });
 }
@@ -1552,6 +1574,7 @@ export async function updateOrderStatus(
       id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       parkId: updated.parkId,
       tableNumber: updated.tableNumber,
+      userId: updated.userId,
       orderId: updated.id,
       kotCode: updated.kotCode,
       shopName: updated.shopName,
@@ -1636,7 +1659,8 @@ export async function markOrderGroupPaymentStatus(params: {
 export async function listRecentNotifications(
   tableNumber?: string,
   parkId = DEFAULT_PARK_ID,
-  forceFresh = false
+  forceFresh = false,
+  userId?: string
 ): Promise<NotificationDTO[]> {
   const normalized = tableNumber ? normalizeTableCode(tableNumber) : undefined;
   const pool = await ensureSupabasePool();
@@ -1670,6 +1694,7 @@ export async function listRecentNotifications(
     .notifications.filter((n) => {
       if (n.parkId !== parkId) return false;
       if (normalized && n.tableNumber !== normalized) return false;
+      if (userId && n.userId !== userId) return false;
       return true;
     })
     .slice(0, 15);

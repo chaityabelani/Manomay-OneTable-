@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Lock, LogOut, ShieldCheck, ShoppingBag } from "lucide-react";
+import { syncLiveLedgerUser } from "@/lib/live-sync";
 import { useCartStore } from "@/store/useCartStore";
 import type { UserRole } from "@/types/manomay";
 
@@ -85,12 +86,20 @@ export function BroadsheetHeader() {
         const nextRole: UserRole | null = d.session?.role ?? null;
         const nextName: string | null = d.session?.name ?? null;
         const nextShopId: string | null = d.session?.shopId ?? null;
+        const nextUserId: string | null = d.session?.userId ?? null;
         const nextParkId: string =
           d.session?.assignedParkId ||
           cartParkId ||
           d.session?.parkId ||
           "park-indiranagar-01";
         const nextTvEnabled: boolean = d.tvBoardEnabled !== false;
+        if (nextRole === "customer" && nextUserId) {
+          useCartStore.getState().bindUserSession(nextUserId);
+          syncLiveLedgerUser(nextUserId);
+        } else if (scope === "customer" && !nextRole) {
+          useCartStore.getState().bindUserSession(null);
+          syncLiveLedgerUser(null);
+        }
         headerRoleCache.set(cacheKey, {
           role: nextRole,
           name: nextName,
@@ -109,15 +118,22 @@ export function BroadsheetHeader() {
   }, [scope, cartParkId]);
 
   const handleSignOut = async () => {
+    const signedOutRole = role;
     headerRoleCache.clear();
     const deleteUrl = scope
       ? `/api/auth/role?scope=${scope}`
       : "/api/auth/role?scope=all";
     await fetch(deleteUrl, { method: "DELETE" });
+    if (signedOutRole === "customer" || scope === "customer" || !scope) {
+      useCartStore.getState().bindUserSession(null);
+      syncLiveLedgerUser(null);
+    }
     setRole(null);
     setUserName(null);
     setShopId(null);
-    window.location.assign("/");
+    window.location.assign(
+      signedOutRole === "customer" ? "/login/consumer" : "/login"
+    );
   };
 
   const isAuthScreen = pathname === "/" || pathname === "/login";

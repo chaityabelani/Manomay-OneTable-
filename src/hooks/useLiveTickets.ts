@@ -34,6 +34,7 @@ export function useLiveTickets({
 }: UseLiveTicketsOptions) {
   const storeTable = useCartStore((s) => s.tableNumber);
   const storeParkId = useCartStore((s) => s.parkId);
+  const ownerUserId = useCartStore((s) => s.ownerUserId);
 
   const [group, setGroup] = useState<OrderGroupDTO | null>(null);
   const [orders, setOrders] = useState<OrderDTO[]>([]);
@@ -66,6 +67,7 @@ export function useLiveTickets({
             setOrders(
               mergeWithLiveLedger(data.group.orders ?? [], {
                 parkId: data.group.parkId,
+                userId: ownerUserId || data.group.userId,
               })
             );
             initialLoadedRef.current = true;
@@ -91,9 +93,11 @@ export function useLiveTickets({
       const merged = mergeWithLiveLedger(serverOrders, {
         parkId: effectiveParkId,
         tableNumber: tbl,
+        userId: ownerUserId || "unauthenticated",
       });
       const matchingLocalGroup =
         lastOrderGroup &&
+        (!ownerUserId || lastOrderGroup.userId === ownerUserId) &&
         (lastOrderGroup.id === targetGroupId ||
           (lastOrderGroup.tableNumber === tbl &&
             lastOrderGroup.parkId === effectiveParkId))
@@ -109,7 +113,7 @@ export function useLiveTickets({
     } finally {
       setLoading(false);
     }
-  }, [groupId, tableNumber, storeTable, effectiveParkId]);
+  }, [groupId, tableNumber, storeTable, effectiveParkId, ownerUserId]);
 
   const activeTable = group?.tableNumber || tableNumber || storeTable || "TBL-08";
   const activeStreamParkId = group?.parkId || effectiveParkId;
@@ -162,7 +166,11 @@ export function useLiveTickets({
         setOrders((prev) =>
           mergeWithLiveLedger(
             prev.map((o) => (o.id === msg.order.id ? msg.order : o)),
-            { parkId: activeStreamParkId, tableNumber: activeTable }
+            {
+              parkId: activeStreamParkId,
+              tableNumber: activeTable,
+              userId: ownerUserId || "unauthenticated",
+            }
           )
         );
       } else if (msg.type === "orders_placed") {
@@ -170,6 +178,7 @@ export function useLiveTickets({
           mergeWithLiveLedger(prev, {
             parkId: activeStreamParkId,
             tableNumber: activeTable,
+            userId: ownerUserId || "unauthenticated",
           })
         );
       }
@@ -196,7 +205,7 @@ export function useLiveTickets({
       clearInterval(syncTimer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [refresh, activeTable, activeStreamParkId]);
+  }, [refresh, activeTable, activeStreamParkId, ownerUserId]);
 
   return {
     group,

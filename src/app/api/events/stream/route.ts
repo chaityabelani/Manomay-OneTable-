@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { getCurrentSession } from "@/lib/auth";
 import {
   ensureSupabasePool,
   getMemoryStore,
@@ -20,7 +21,15 @@ export async function GET(req: NextRequest) {
     : null;
   const parkIdFilter = req.nextUrl.searchParams.get("parkId")?.trim() || null;
   const shopIdFilter = req.nextUrl.searchParams.get("shopId")?.trim() || null;
-  const targetShop = shopIdFilter ? await getShopById(shopIdFilter) : null;
+  const isBoardStream = req.nextUrl.searchParams.get("board") === "1";
+
+  const [targetShop, customerSession] = await Promise.all([
+    shopIdFilter ? getShopById(shopIdFilter) : Promise.resolve(null),
+    !shopIdFilter && !isBoardStream
+      ? getCurrentSession("customer")
+      : Promise.resolve(null),
+  ]);
+  const customerUserId = customerSession?.userId ?? null;
 
   const encoder = new TextEncoder();
 
@@ -46,6 +55,9 @@ export async function GET(req: NextRequest) {
             return;
           }
           if (tableFilter && event.payload.tableNumber !== tableFilter) {
+            return;
+          }
+          if (customerUserId && event.payload.userId !== customerUserId) {
             return;
           }
           if (

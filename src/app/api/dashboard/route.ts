@@ -23,13 +23,15 @@ export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams.get("q")?.toLowerCase().trim() || "";
   const statusFilter = req.nextUrl.searchParams.get("status") || "all";
 
-  const [profile, orders, products, wishlistIds, reviews] = await Promise.all([
-    getUserProfile(auth.session.userId),
-    listOrders({ parkId: "all", forceFresh: true }),
+  const [profile, orders, products, wishlistIds, allReviews] = await Promise.all([
+    getUserProfile(auth.session.userId, { name: auth.session.name }),
+    listOrders({ parkId: "all", userId: auth.session.userId, forceFresh: true }),
     listProducts({ parkId: "all", includeUnavailable: true }),
     getWishlistProductIds(auth.session.userId),
     listReviews(false),
   ]);
+
+  const reviews = allReviews.filter((r) => r.userId === auth.session.userId);
 
   const filteredOrders = orders.filter((ord) => {
     if (statusFilter !== "all" && ord.status !== statusFilter) return false;
@@ -99,12 +101,16 @@ export async function POST(req: NextRequest) {
 
     const data = parsed.data;
     if (data.action === "update_profile") {
-      const profile = await updateUserProfile(auth.session.userId, {
-        name: data.name,
-        phone: data.phone,
-        savedAddress: data.savedAddress,
-        dietaryPreference: data.dietaryPreference,
-      });
+      const profile = await updateUserProfile(
+        auth.session.userId,
+        {
+          name: data.name,
+          phone: data.phone,
+          savedAddress: data.savedAddress,
+          dietaryPreference: data.dietaryPreference,
+        },
+        { name: auth.session.name }
+      );
       return NextResponse.json({ profile });
     }
 
@@ -114,7 +120,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (data.action === "cancel_order") {
-      const res = await cancelCustomerOrder(data.orderId);
+      const res = await cancelCustomerOrder(data.orderId, auth.session.userId);
       if (!res.ok) {
         return NextResponse.json({ error: res.error }, { status: 400 });
       }

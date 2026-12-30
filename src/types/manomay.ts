@@ -168,6 +168,7 @@ export interface NotificationDTO {
   id: string;
   parkId: string;
   tableNumber: string;
+  userId?: string;
   orderId: string;
   kotCode: string;
   shopName: string;

@@ -73,7 +73,10 @@ export async function appendAuditLog(entry: {
 // 1. CONSUMER / USER DASHBOARD FUNCTIONS
 // ==========================================
 
-export async function getUserProfile(userId = "usr-customer"): Promise<UserProfileDTO> {
+export async function getUserProfile(
+  userId = "usr-customer",
+  fallback?: { name?: string; email?: string }
+): Promise<UserProfileDTO> {
   const pool = await ensureSupabasePool();
   if (pool) {
     const { rows } = await pool.query("SELECT * FROM users WHERE id = $1 LIMIT 1", [
@@ -98,13 +101,14 @@ export async function getUserProfile(userId = "usr-customer"): Promise<UserProfi
       };
     }
   }
+  await hydrateCatalogFromStorage();
   const mem = getMemoryStore();
   const existing = mem.users.find((u) => u.id === userId);
   if (existing) return existing;
   return {
     id: userId,
-    name: "Guest Account",
-    email: `${userId}@manomay.in`,
+    name: fallback?.name || "Diner Account",
+    email: fallback?.email || "",
     phone: "",
     role: "customer",
     savedAddress: "",
@@ -117,11 +121,12 @@ export async function getUserProfile(userId = "usr-customer"): Promise<UserProfi
 
 export async function updateUserProfile(
   userId: string,
-  patch: Partial<Pick<UserProfileDTO, "name" | "phone" | "savedAddress" | "dietaryPreference">>
+  patch: Partial<Pick<UserProfileDTO, "name" | "phone" | "savedAddress" | "dietaryPreference">>,
+  fallback?: { name?: string; email?: string }
 ): Promise<UserProfileDTO> {
   const pool = await ensureSupabasePool();
   if (pool) {
-    const current = await getUserProfile(userId);
+    const current = await getUserProfile(userId, fallback);
     const next = {
       name: patch.name ?? current.name,
       phone: patch.phone ?? current.phone,
@@ -139,7 +144,7 @@ export async function updateUserProfile(
       [
         userId,
         next.name,
-        `${userId}@manomay.in`,
+        fallback?.email || `${userId}@manomay.in`,
         next.phone,
         next.savedAddress,
         next.dietaryPreference,
@@ -148,13 +153,28 @@ export async function updateUserProfile(
     return { ...current, ...next };
   }
 
+  await hydrateCatalogFromStorage(true);
   const mem = getMemoryStore();
-  const user = mem.users.find((u) => u.id === userId);
+  let user = mem.users.find((u) => u.id === userId);
   if (user) {
     Object.assign(user, patch);
-    return { ...user };
+  } else {
+    user = {
+      id: userId,
+      name: patch.name || fallback?.name || "Diner Account",
+      email: fallback?.email || "",
+      phone: patch.phone ?? "",
+      role: "customer",
+      savedAddress: patch.savedAddress ?? "",
+      dietaryPreference: patch.dietaryPreference ?? "all",
+      loyaltyPoints: 250,
+      isBanned: false,
+      createdAt: new Date().toISOString(),
+    };
+    mem.users.unshift(user);
   }
-  return getUserProfile(userId);
+  await persistCatalogToStorage();
+  return { ...user };
 }
 
 export async function getWishlistProductIds(userId = "usr-customer"): Promise<string[]> {
@@ -166,6 +186,7 @@ export async function getWishlistProductIds(userId = "usr-customer"): Promise<st
     );
     return rows.map((r) => String(r.product_id));
   }
+  await hydrateCatalogFromStorage();
   return getMemoryStore().wishlists[userId] ?? [];
 }
 
@@ -193,17 +214,20 @@ export async function toggleWishlistItem(
     return getWishlistProductIds(userId);
   }
 
+  await hydrateCatalogFromStorage(true);
   const mem = getMemoryStore();
   const list = mem.wishlists[userId] ?? [];
   const exists = list.includes(productId);
   mem.wishlists[userId] = exists
     ? list.filter((id) => id !== productId)
     : [...list, productId];
+  await persistCatalogToStorage();
   return mem.wishlists[userId];
 }
 
 export async function cancelCustomerOrder(
-  orderId: string
+  orderId: string,
+  userId?: string
 ): Promise<{ ok: true; order: OrderDTO } | { ok: false; error: string }> {
   const pool = await ensureSupabasePool();
   if (pool) {
@@ -212,6 +236,12 @@ export async function cancelCustomerOrder(
     ]);
     const ord = rows[0];
     if (!ord) return { ok: false, error: "Order not found" };
+    if (userId && ord.user_id && String(ord.user_id) !== userId) {
+      return {
+        ok: false,
+        error: "Forbidden: you can only cancel your own orders.",
+      };
+    }
     if (ord.status !== "placed") {
       return {
         ok: false,
@@ -271,6 +301,12 @@ export async function cancelCustomerOrder(
   const mem = getMemoryStore();
   const ord = mem.orders.find((o) => o.id === orderId);
   if (!ord) return { ok: false, error: "Order not found" };
+  if (userId && ord.userId !== userId) {
+    return {
+      ok: false,
+      error: "Forbidden: you can only cancel your own orders.",
+    };
+  }
   if (ord.status !== "placed") {
     return {
       ok: false,

@@ -36,6 +36,7 @@ export interface ShopCartGroup {
 }
 
 interface CartState {
+  ownerUserId?: string;
   parkId: string;
   tableNumber: string;
   sessionId?: string;
@@ -47,6 +48,7 @@ interface CartState {
   lastReceiptCode?: string;
   lastGroupId?: string;
   lastOrderGroup?: OrderGroupDTO;
+  bindUserSession: (userId: string | null) => void;
   setTableContext: (ctx: {
     parkId?: string;
     tableNumber: string;
@@ -74,6 +76,7 @@ interface CartState {
 export const useCartStore = create<CartState>()(
   persist(
     (set, get) => ({
+      ownerUserId: undefined,
       parkId: "park-indiranagar-01",
       tableNumber: "TBL-08",
       sessionId: undefined,
@@ -85,6 +88,29 @@ export const useCartStore = create<CartState>()(
       lastReceiptCode: undefined,
       lastGroupId: undefined,
       lastOrderGroup: undefined,
+
+      bindUserSession: (userId) =>
+        set((state) => {
+          if (!userId) {
+            return {
+              ownerUserId: undefined,
+              items: [],
+              lastReceiptCode: undefined,
+              lastGroupId: undefined,
+              lastOrderGroup: undefined,
+            };
+          }
+          if (state.ownerUserId !== userId) {
+            return {
+              ownerUserId: userId,
+              items: [],
+              lastReceiptCode: undefined,
+              lastGroupId: undefined,
+              lastOrderGroup: undefined,
+            };
+          }
+          return state;
+        }),
 
       setTableContext: (ctx) =>
         set((state) => ({

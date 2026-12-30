@@ -259,9 +259,7 @@ export async function registerAccount(input: {
     mem.users.unshift(newUser);
   }
   mem.passwordHashes[normalizedEmail] = passwordHash;
-  if (input.role === "vendor") {
-    await persistCatalogToStorage();
-  }
+  await persistCatalogToStorage();
 
   return {
     ok: true,

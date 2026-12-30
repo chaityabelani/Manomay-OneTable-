@@ -12,6 +12,7 @@ import type {
   ProductDTO,
   ReviewDTO,
   ShopDTO,
+  UserProfileDTO,
   VendorInquiryDTO,
 } from "@/types/manomay";
 
@@ -26,6 +27,8 @@ export interface PersistedCatalog {
   coupons: CouponDTO[];
   reviews: ReviewDTO[];
   inquiries: VendorInquiryDTO[];
+  users?: UserProfileDTO[];
+  wishlists?: Record<string, string[]>;
 }
 
 export interface PersistedOrdersState {

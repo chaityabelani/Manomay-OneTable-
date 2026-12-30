@@ -18,7 +18,7 @@ const TOAST_AUTO_HIDE_MS = 5000;
 const NOTIFIED_STORAGE_KEY = "manomay-notified-keys-v1";
 const roleSessionCache = new Map<
   string,
-  { role: UserRole | null; shopId: string | null; ts: number }
+  { role: UserRole | null; shopId: string | null; userId: string | null; ts: number }
 >();
 
 interface NotificationContextValue {
@@ -110,6 +110,7 @@ export function OrderNotificationProvider({
   const tableNumber = useCartStore((s) => s.tableNumber);
   const [role, setRole] = useState<UserRole | null>(null);
   const [shopId, setShopId] = useState<string | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<NotificationDTO[]>([]);
   const [history, setHistory] = useState<NotificationDTO[]>([]);
   const seenKeys = useRef<Set<string>>(new Set());
@@ -179,7 +180,9 @@ export function OrderNotificationProvider({
     if (isAuthPage) {
       setRole(null);
       setShopId(null);
+      setUserId(null);
       setToasts([]);
+      setHistory([]);
       return;
     }
 
@@ -192,9 +195,10 @@ export function OrderNotificationProvider({
           : "customer";
 
     const cached = roleSessionCache.get(scope);
-    if (cached && Date.now() - cached.ts < 15_000) {
+    if (cached && Date.now() - cached.ts < 5_000) {
       setRole(cached.role);
       setShopId(cached.shopId);
+      setUserId(cached.userId);
       return;
     }
 
@@ -204,19 +208,23 @@ export function OrderNotificationProvider({
         if (!cancelled) {
           const nextRole: UserRole | null = data?.session?.role ?? null;
           const nextShopId: string | null = data?.session?.shopId ?? null;
+          const nextUserId: string | null = data?.session?.userId ?? null;
           roleSessionCache.set(scope, {
             role: nextRole,
             shopId: nextShopId,
+            userId: nextUserId,
             ts: Date.now(),
           });
           setRole(nextRole);
           setShopId(nextShopId);
+          setUserId(nextUserId);
         }
       })
       .catch(() => {
         if (!cancelled) {
           setRole(null);
           setShopId(null);
+          setUserId(null);
         }
       });
 
@@ -232,7 +240,7 @@ export function OrderNotificationProvider({
 
   useEffect(() => {
     if (isAuthPage || !shouldPollOrders) return;
-    if (!isVendorView && (!isConsumerView || !tableNumber)) return;
+    if (!isVendorView && (!isConsumerView || !tableNumber || !userId)) return;
     if (isVendorView && !activeVendorShopId) return;
 
     const notifyFromOrders = (serverOrders: OrderDTO[]) => {
@@ -244,8 +252,11 @@ export function OrderNotificationProvider({
         placedOrders.slice(0, 3).forEach((order) => {
           enqueueToast(buildPlacedNotification(order), "vendor");
         });
-      } else if (isConsumerView && tableNumber) {
-        const merged = mergeWithLiveLedger(serverOrders, { tableNumber });
+      } else if (isConsumerView && tableNumber && userId) {
+        const merged = mergeWithLiveLedger(serverOrders, {
+          tableNumber,
+          userId,
+        });
         const readyOrders = merged.filter((o) => o.status === "ready");
         readyOrders.slice(0, 3).forEach((order) => {
           enqueueToast(buildReadyNotificationFromOrder(order), "consumer");
@@ -268,7 +279,11 @@ export function OrderNotificationProvider({
 
         if (isVendorView && notif.status === "placed") {
           enqueueToast(notif, "vendor");
-        } else if (isConsumerView && notif.status === "ready") {
+        } else if (
+          isConsumerView &&
+          notif.status === "ready" &&
+          (!notif.userId || notif.userId === userId)
+        ) {
           enqueueToast(normalizeReadyNotification(notif), "consumer");
         }
       } catch {
@@ -289,7 +304,8 @@ export function OrderNotificationProvider({
       } else if (
         isConsumerView &&
         msg.type === "status_updated" &&
-        msg.notification.status === "ready"
+        msg.notification.status === "ready" &&
+        msg.order.userId === userId
       ) {
         enqueueToast(normalizeReadyNotification(msg.notification), "consumer");
       }
@@ -297,7 +313,7 @@ export function OrderNotificationProvider({
 
     const pollUrl = isVendorView
       ? "/api/orders"
-      : `/api/orders?table=${encodeURIComponent(tableNumber)}`;
+      : `/api/orders?table=${encodeURIComponent(tableNumber)}&scope=customer`;
 
     const checkOrders = async () => {
       if (document.visibilityState !== "visible") return;
@@ -326,6 +342,7 @@ export function OrderNotificationProvider({
     isConsumerView,
     activeVendorShopId,
     tableNumber,
+    userId,
     enqueueToast,
   ]);
 

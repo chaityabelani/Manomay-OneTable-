@@ -16,7 +16,11 @@ import {
 } from "lucide-react";
 import { BroadsheetHeader } from "@/components/BroadsheetHeader";
 import { DietMark } from "@/components/DietMark";
-import { mergeWithLiveLedger, subscribeLiveSync } from "@/lib/live-sync";
+import {
+  mergeWithLiveLedger,
+  subscribeLiveSync,
+  syncLiveLedgerUser,
+} from "@/lib/live-sync";
 import { useCartStore } from "@/store/useCartStore";
 import type {
   OrderDTO,
@@ -26,7 +30,7 @@ import type {
 } from "@/types/manomay";
 
 export default function UserDashboardPage() {
-  const { addItem } = useCartStore();
+  const { addItem, bindUserSession, ownerUserId } = useCartStore();
   const [section, setSection] = useState<"overview" | "orders" | "wishlist" | "profile">(
     "overview"
   );
@@ -65,8 +69,15 @@ export default function UserDashboardPage() {
       );
       if (res.ok) {
         const data = await res.json();
+        const activeUid: string | undefined = data.profile?.id;
+        if (activeUid) {
+          bindUserSession(activeUid);
+          syncLiveLedgerUser(activeUid);
+        }
         setProfile(data.profile);
-        const mergedOrders = mergeWithLiveLedger(data.orders ?? []).filter((ord) =>
+        const mergedOrders = mergeWithLiveLedger(data.orders ?? [], {
+          userId: activeUid || ownerUserId || "unauthenticated",
+        }).filter((ord) =>
           stVal === "all" ? true : ord.status === stVal
         );
         setOrders(mergedOrders);
@@ -96,8 +107,10 @@ export default function UserDashboardPage() {
       }
     };
     const unsubSync = subscribeLiveSync(() => {
+      const uid = useCartStore.getState().ownerUserId;
+      if (!uid) return;
       setOrders((prev) =>
-        mergeWithLiveLedger(prev).filter((ord) =>
+        mergeWithLiveLedger(prev, { userId: uid }).filter((ord) =>
           statusFilter === "all" ? true : ord.status === statusFilter
         )
       );
@@ -236,16 +249,22 @@ export default function UserDashboardPage() {
             </nav>
 
             <div className="mt-4 pt-3 border-t border-[#EAE4DA] flex items-center justify-between">
-              <Link href="/login" className="mono-num text-[11px] text-[#6B645C] hover:text-[#1E1B18]">
-                Switch Role
+              <Link href="/menu" className="mono-num text-[11px] text-[#6B645C] hover:text-[#1E1B18]">
+                Back to Menu
               </Link>
-              <Link
-                href="/login"
-                className="mono-num inline-flex items-center gap-1 text-[11px] text-[#C84B31]"
+              <button
+                type="button"
+                onClick={async () => {
+                  await fetch("/api/auth/role?scope=customer", { method: "DELETE" });
+                  bindUserSession(null);
+                  syncLiveLedgerUser(null);
+                  window.location.assign("/login/consumer");
+                }}
+                className="mono-num inline-flex items-center gap-1 text-[11px] text-[#C84B31] hover:underline"
               >
                 <LogOut className="h-3 w-3" />
-                <span>Access Gate</span>
-              </Link>
+                <span>Sign Out</span>
+              </button>
             </div>
           </div>
         </aside>

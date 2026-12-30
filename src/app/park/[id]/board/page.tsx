@@ -24,7 +24,7 @@ export default function ParkTvBoardPage({
       if (withSpinner) setSyncing(true);
       try {
         const res = await fetch(
-          `/api/orders?parkId=${encodeURIComponent(id)}&scope=customer&_=${Date.now()}`,
+          `/api/orders?parkId=${encodeURIComponent(id)}&scope=customer&board=1&_=${Date.now()}`,
           { cache: "no-store" }
         );
         if (res.ok) {
@@ -57,7 +57,7 @@ export default function ParkTvBoardPage({
     void fetchBoard(true);
 
     const es = new EventSource(
-      `/api/events/stream?parkId=${encodeURIComponent(id)}`
+      `/api/events/stream?parkId=${encodeURIComponent(id)}&board=1`
     );
     es.onopen = () => {
       if (active) setConnectionMode("live");

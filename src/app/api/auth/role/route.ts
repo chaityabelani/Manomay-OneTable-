@@ -199,6 +199,7 @@ export async function POST(req: NextRequest) {
 
   const res = NextResponse.json({
     ok: true,
+    userId: authResult.user.userId,
     role: authResult.user.role,
     name: authResult.user.name,
     shopId: resolvedShopId,

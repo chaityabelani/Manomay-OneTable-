@@ -14,6 +14,8 @@ import {
   Utensils,
 } from "lucide-react";
 import { BroadsheetHeader } from "@/components/BroadsheetHeader";
+import { syncLiveLedgerUser } from "@/lib/live-sync";
+import { useCartStore } from "@/store/useCartStore";
 
 interface PortalAuthCardProps {
   role: "customer" | "vendor";
@@ -39,35 +41,57 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
   const [supabaseAuthActive, setSupabaseAuthActive] = useState(false);
   const [nextPath, setNextPath] = useState<string | null>(null);
   const [scannedTable, setScannedTable] = useState<string | null>(null);
+  const [scannedParkId, setScannedParkId] = useState<string | null>(null);
+  const [scannedParkName, setScannedParkName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const nextParam = params.get("next");
+    const directTable = params.get("table");
+    const directPark = params.get("park");
+
+    let detectedParkId: string | null = directPark;
+    if (directTable) {
+      setScannedTable(directTable.toUpperCase());
+    }
     if (nextParam && nextParam.startsWith("/")) {
       setNextPath(nextParam);
       try {
         const parsed = new URL(nextParam, window.location.origin);
         const tbl = parsed.searchParams.get("table");
+        const prk = parsed.searchParams.get("park");
         if (tbl) setScannedTable(tbl.toUpperCase());
+        if (prk) detectedParkId = prk;
       } catch {
         // Ignore malformed next URL
       }
     }
-    fetch("/api/auth/role")
+    if (detectedParkId) {
+      setScannedParkId(detectedParkId);
+    }
+
+    fetch("/api/auth/role", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.supabaseAuthConfigured) setSupabaseAuthActive(true);
       })
       .catch(() => {});
-    if (!isVendor || !isSignup) return;
-    fetch("/api/vendors/options")
+
+    if (isVendor && !isSignup) return;
+    fetch("/api/vendors/options", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (Array.isArray(d?.parks)) {
           setParkOptions(d.parks);
           if (d.parks[0]?.id) {
             setSelectedParkId((prev) => prev || d.parks[0].id);
+          }
+          if (detectedParkId) {
+            const matched = (d.parks as Array<{ id: string; name: string }>).find(
+              (p) => p.id === detectedParkId
+            );
+            if (matched) setScannedParkName(matched.name);
           }
         }
       })
@@ -91,7 +115,9 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
             phone: phone.trim() || undefined,
             stallName: isVendor ? stallName.trim() : undefined,
             cuisine: isVendor ? cuisine.trim() : undefined,
-            parkId: isVendor && selectedParkId ? selectedParkId : undefined,
+            parkId: isVendor
+              ? selectedParkId || undefined
+              : scannedParkId || undefined,
           }
         : {
             role,
@@ -115,10 +141,24 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
         !isVendor &&
         nextPath &&
         nextPath.startsWith("/") &&
+        !nextPath.startsWith("//") &&
         !nextPath.startsWith("/admin") &&
         !nextPath.startsWith("/portal")
           ? nextPath
           : null;
+
+      if (!isVendor) {
+        const uid = typeof data.userId === "string" ? data.userId : null;
+        useCartStore.getState().bindUserSession(uid);
+        syncLiveLedgerUser(uid);
+        if (scannedParkId || scannedTable) {
+          useCartStore.getState().setTableContext({
+            parkId: scannedParkId || undefined,
+            tableNumber: scannedTable || "TBL-08",
+          });
+        }
+      }
+
       window.location.assign(safeNext || data.redirectTo || fallbackDest);
     } catch {
       setError("Network error. Please retry.");
@@ -166,9 +206,11 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
               <p className="mt-3 text-sm text-[#6B645C] leading-relaxed">
                 {subtitle}
               </p>
-              {!isVendor && scannedTable && (
+              {!isVendor && (scannedTable || scannedParkName || scannedParkId) && (
                 <div className="mt-4 rounded-[4px] border border-[#2D5A43] bg-[#FFFFFF] px-3 py-2 text-xs text-[#2D5A43] font-semibold mono-num">
-                  QR TABLE DETECTED: {scannedTable} — Sign in to open menu
+                  TABLE QR DETECTED
+                  {scannedParkName ? ` · ${scannedParkName}` : ""}
+                  {scannedTable ? ` · ${scannedTable}` : ""} — Sign in to open table menu
                 </div>
               )}
               {supabaseAuthActive && (
@@ -179,25 +221,25 @@ export function PortalAuthCard({ role, mode }: PortalAuthCardProps) {
               )}
             </div>
 
-            <div className="mt-8 pt-5 border-t border-[#EAE4DA] space-y-2 text-xs">
-              <div className="mono-num text-[10px] uppercase tracking-wider text-[#6B645C]">
-                SWITCH PORTAL
+            {isVendor ? (
+              <div className="mt-8 pt-5 border-t border-[#EAE4DA] space-y-2 text-xs">
+                <div className="mono-num text-[10px] uppercase tracking-wider text-[#6B645C]">
+                  PORTAL LINKS
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Link
+                    href="/login"
+                    className="rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] px-3 py-1.5 font-medium hover:bg-[#1E1B18] hover:text-[#FAF8F4] transition-colors"
+                  >
+                    Vendor &amp; Admin Login →
+                  </Link>
+                </div>
               </div>
-              <div className="flex flex-wrap gap-2">
-                <Link
-                  href={isVendor ? "/login/consumer" : "/login/vendor"}
-                  className="rounded-[4px] border border-[#1E1B18] bg-[#FFFFFF] px-3 py-1.5 font-medium hover:bg-[#1E1B18] hover:text-[#FAF8F4] transition-colors"
-                >
-                  {isVendor ? "Consumer Login →" : "Vendor Login →"}
-                </Link>
-                <Link
-                  href="/"
-                  className="rounded-[4px] border border-[#EAE4DA] bg-[#FFFFFF] px-3 py-1.5 text-[#6B645C] hover:border-[#1E1B18]"
-                >
-                  All Roles
-                </Link>
+            ) : (
+              <div className="mt-8 pt-5 border-t border-[#EAE4DA] text-xs text-[#6B645C] mono-num">
+                QR TABLE ACCESS · DINER ACCOUNT ISOLATED
               </div>
-            </div>
+            )}
           </div>
 
           {/* Right Form Panel */}

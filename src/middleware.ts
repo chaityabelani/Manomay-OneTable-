@@ -81,8 +81,12 @@ export async function middleware(req: NextRequest) {
     }
   }
 
+  // Scanning a Food Park Table QR must always prompt customer/user login if no customer cookie exists
+  const isTableQrScan =
+    pathname === "/menu" && req.nextUrl.searchParams.has("token");
+
   // Fallback to general session cookie if no matching role-scoped cookie was present
-  if (!role) {
+  if (!role && !isTableQrScan) {
     const fallback = await readJwtToken(req.cookies.get(COOKIE_NAME)?.value);
     role = fallback.role;
     shopId = fallback.shopId;

@@ -6,6 +6,7 @@ const LEDGER_KEY = "manomay-live-ledger-v1";
 const CHANNEL_NAME = "manomay-live-sync";
 
 interface LiveLedger {
+  ownerUserId?: string;
   ordersById: Record<string, OrderDTO>;
   statusById: Record<string, { status: OrderStatus; updatedAt: string }>;
 }
@@ -23,11 +24,24 @@ function readLedger(): LiveLedger {
     if (!raw) return { ordersById: {}, statusById: {} };
     const parsed = JSON.parse(raw) as Partial<LiveLedger>;
     return {
+      ownerUserId: parsed.ownerUserId,
       ordersById: parsed.ordersById ?? {},
       statusById: parsed.statusById ?? {},
     };
   } catch {
     return { ordersById: {}, statusById: {} };
+  }
+}
+
+export function syncLiveLedgerUser(userId: string | null): void {
+  if (typeof window === "undefined") return;
+  const ledger = readLedger();
+  if (!userId) {
+    writeLedger({ ownerUserId: undefined, ordersById: {}, statusById: {} });
+    return;
+  }
+  if (ledger.ownerUserId !== userId) {
+    writeLedger({ ownerUserId: userId, ordersById: {}, statusById: {} });
   }
 }
 
@@ -56,6 +70,12 @@ function broadcast(msg: LiveSyncMessage): void {
 export function recordPlacedOrders(orders: OrderDTO[]): void {
   if (orders.length === 0) return;
   const ledger = readLedger();
+  const orderOwner = orders[0]?.userId;
+  if (orderOwner && ledger.ownerUserId !== orderOwner) {
+    ledger.ownerUserId = orderOwner;
+    ledger.ordersById = {};
+    ledger.statusById = {};
+  }
   for (const ord of orders) {
     ledger.ordersById[ord.id] = ord;
     ledger.statusById[ord.id] = { status: ord.status, updatedAt: ord.updatedAt };
@@ -112,7 +132,7 @@ export function recordOrderStatusChange(
 
 export function mergeWithLiveLedger(
   serverOrders: OrderDTO[],
-  filters?: { parkId?: string; shopId?: string; tableNumber?: string }
+  filters?: { parkId?: string; shopId?: string; tableNumber?: string; userId?: string }
 ): OrderDTO[] {
   const ledger = readLedger();
   const mergedMap = new Map<string, OrderDTO>();
@@ -130,31 +150,41 @@ export function mergeWithLiveLedger(
     }
   }
 
-  for (const localOrd of Object.values(ledger.ordersById)) {
-    if (filters?.parkId && localOrd.parkId !== filters.parkId) {
-      continue;
-    }
-    if (
-      filters?.shopId &&
-      filters.shopId !== "all" &&
-      localOrd.shopId !== filters.shopId
-    ) {
-      continue;
-    }
-    if (
-      filters?.tableNumber &&
-      localOrd.tableNumber !== filters.tableNumber
-    ) {
-      continue;
-    }
-    if (!mergedMap.has(localOrd.id)) {
-      const st = ledger.statusById[localOrd.id];
-      mergedMap.set(
-        localOrd.id,
-        st && st.updatedAt >= localOrd.updatedAt
-          ? { ...localOrd, status: st.status, updatedAt: st.updatedAt }
-          : localOrd
-      );
+  // Only merge local cached orders when they strictly belong to the active user (or shop KDS)
+  const localAllowedForUser =
+    !filters?.userId ||
+    (ledger.ownerUserId && ledger.ownerUserId === filters.userId);
+
+  if (localAllowedForUser) {
+    for (const localOrd of Object.values(ledger.ordersById)) {
+      if (filters?.userId && localOrd.userId !== filters.userId) {
+        continue;
+      }
+      if (filters?.parkId && localOrd.parkId !== filters.parkId) {
+        continue;
+      }
+      if (
+        filters?.shopId &&
+        filters.shopId !== "all" &&
+        localOrd.shopId !== filters.shopId
+      ) {
+        continue;
+      }
+      if (
+        filters?.tableNumber &&
+        localOrd.tableNumber !== filters.tableNumber
+      ) {
+        continue;
+      }
+      if (!mergedMap.has(localOrd.id)) {
+        const st = ledger.statusById[localOrd.id];
+        mergedMap.set(
+          localOrd.id,
+          st && st.updatedAt >= localOrd.updatedAt
+            ? { ...localOrd, status: st.status, updatedAt: st.updatedAt }
+            : localOrd
+        );
+      }
     }
   }
 
